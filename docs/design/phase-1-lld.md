@@ -1,6 +1,6 @@
 # Phase 1 LLD: Auth and groups (PostgreSQL)
 
-Status: **Gate A, awaiting `APPROVED: design Phase 1`. No code has been written.** Code blocks below are *design* (signatures and schemas Gate B must match), not implementation. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. No code yet; implementation is Gate B.** Code blocks below are *design* (signatures and schemas Gate B must match), not implementation. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ## 1. Module and class design
 

@@ -1,6 +1,6 @@
 # Phase 1 HLD: Auth and groups (PostgreSQL)
 
-Status: **Gate A, awaiting `APPROVED: design Phase 1`. No code has been written.** Companion: [`phase-1-lld.md`](phase-1-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2a.
+Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. No code yet; implementation is Gate B.** Companion: [`phase-1-lld.md`](phase-1-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2a.
 
 ## 1. Purpose and scope
 
@@ -209,9 +209,9 @@ flowchart LR
 4. *Why 404 instead of 403 for non-members?* A 403 confirms the group exists. With 404, a non-member cannot distinguish "no such group" from "not yours", which blocks id probing. Members who lack a role (non-owner doing owner things) get 403 because they already know the group exists.
 5. *How do you stop two owners from demoting each other simultaneously and orphaning the group?* Membership changes take the group's sequence row lock first, so they serialize. The second one sees only one active owner and gets `LAST_OWNER`. As a backstop a deferred constraint trigger refuses to commit any state with no active owner, and a test hits it directly with SQL.
 
-## 10. Decisions awaiting your confirmation (hard rule 10)
+## 10. Decisions (hard rule 10), confirmed at the Gate A approval
 
-I made each choice below as a recommended default and designed around it. Tell me at the gate if you want any changed; none blocks the rest of the design.
+Each choice below was proposed as a recommended default and accepted at the gate ("approved all"). They are fixed inputs to Gate B.
 
 | # | Decision | Recommended (designed) | Alternative | Consequence of switching |
 |---|---|---|---|---|

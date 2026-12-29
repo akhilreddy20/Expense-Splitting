@@ -14,5 +14,5 @@ Short, honest records: context, options, decision, consequences. A decision is c
 | [008](ADR-008-offline-queue-persistence.md) | SQLite (op-sqlite) for the offline queue | Proposed (confirm at the gate) |
 | [009](ADR-009-mongo-driver.md) | Native MongoDB driver + Zod, not Mongoose | Accepted |
 | [010](ADR-010-expense-revisions.md) | Append-only expense revisions with a write-once supersession pointer | Accepted |
-| [011](ADR-011-auth-token-design.md) | HS256 access JWT, opaque rotating refresh token, 10 s grace, 7-day used-token retention | Proposed (Phase 1 gate) |
-| [012](ADR-012-group-authorization.md) | Per-request PostgreSQL membership check, 404 for non-members, always-an-owner trigger | Proposed (Phase 1 gate) |
+| [011](ADR-011-auth-token-design.md) | HS256 access JWT, opaque rotating refresh token, 10 s grace, 7-day used-token retention | Accepted |
+| [012](ADR-012-group-authorization.md) | Per-request PostgreSQL membership check, 404 for non-members, always-an-owner trigger | Accepted |
