@@ -1,6 +1,6 @@
 # SplitLedger: overall LLD (living document)
 
-Updated every phase. Current version: **Phase 0**, plus the approved Phase 1 design additions (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
+Updated every phase. Current version: **Phase 1 backend** (mobile app pending) (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
 
 ## 1. Module map
 
@@ -163,7 +163,8 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | Phase | What changed in the overall documents |
 |---|---|
 | 0 | Created. Module map, dependency rules, error model, config, logging, migrations, testing strategy, empty catalogs. |
-| 1 (design approved) | Added section 11: Phase 1 error codes, middleware order, lock hierarchy, catalog entries, new dependency rules. Finalized at the Gate B recap. |
+| 1 (design approved) | Added section 11: Phase 1 error codes, middleware order, lock hierarchy, catalog entries, new dependency rules. |
+| 1 (backend built) | Implemented; layering is enforced by ESLint `no-restricted-imports`. Differences from the design: phase-1-lld section 12. |
 
 ## 10. Interview narrative (low level, system wide)
 
@@ -173,7 +174,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 
 **Bugs this design prevents.** Float rounding drift; lost or duplicated expenses on retry; a client skipping a late-committing change; unbalanced ledgers from application bugs; double-applied payment webhooks; Mongo and PostgreSQL drifting after a crash; IDOR via guessable ids; deadlocks from inconsistent lock order; silent edits to history.
 
-## 11. Phase 1 additions (design approved)
+## 11. Phase 1 additions
 
 - **Error codes** added: see the table in section 3 (all Phase 1 codes are listed there).
 - **Middleware order** is fixed in `phase-1-lld.md` section 1.6 and applied by one route loop (`RouteDef` tables), so every route gets the same chain and tests can iterate the table.

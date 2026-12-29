@@ -66,20 +66,22 @@ Purpose: one row per login session (device). Rotation chain = family. Revoking t
 - `id`, `user_id`, `device_label` (human text for a "your sessions" list), `created_at`, `last_used_at`, `revoked_at`, `revoked_reason` (`logout | logout_all | reuse_detected | expired | password_changed`).
 - Constraints: `revoked_at` and `revoked_reason` are both null or both set.
 - Index `rtf_user_live_idx (user_id) WHERE revoked_at IS NULL` serves logout-all (`UPDATE ... WHERE user_id=$1 AND revoked_at IS NULL`) and the sessions list.
-- Invariant: a revoked family stays revoked (enforced in service; the audit event records why).
+- Invariant: a revoked family stays revoked, with its original time and reason (trigger `rtf_revocation_final`, migration 0001).
 
 #### `refresh_tokens`
 Purpose: every refresh token ever issued in a family, stored **hashed**. Kept after use so reuse can be detected.
 
 - `id`, `family_id`, `token_hash bytea(32)` sha256 of the opaque random token (a DB leak does not leak usable tokens), `parent_id` (token this one was rotated from, gives an audit chain), `issued_at`, `expires_at`, `used_at` (set once, on rotation).
 - Constraints: `UNIQUE(token_hash)`; hash length 32; `expires_at > issued_at`.
-- Indexes: `UNIQUE(token_hash)` serves refresh lookup. `UNIQUE (family_id) WHERE used_at IS NULL` **enforces exactly one live token per family**. `refresh_tokens_expires_idx` serves the cleanup job.
+- Indexes: `UNIQUE(token_hash)` serves refresh lookup. `UNIQUE (family_id) WHERE used_at IS NULL` **enforces exactly one live token per family**. `refresh_tokens_parent_unique` allows at most one child per token. `refresh_tokens_expires_idx` and `refresh_tokens_used_idx` serve the purge script.
+- Trigger `refresh_tokens_guard`: only `used_at` may change, once. `parent_id` is `ON DELETE SET NULL` so the purge can delete old parents.
 - Invariant: presenting a token whose `used_at` is already set is reuse; the whole family is revoked in the same transaction as the audit outbox row.
 
 #### `groups`
 Purpose: an expense-sharing group. One currency per group (no FX in scope).
 
 - `id`, `name` (1-100), `currency char(3)` (ISO, `CHECK ~ '^[A-Z]{3}$'`), `created_by`, `created_at`, `archived_at`.
+- `currency` and `created_by` are immutable (trigger `groups_immutable_core`, migration 0001).
 - A trigger creates the group's `group_sequences` row on insert, so the sequence row can never be missing.
 
 #### `group_members`
@@ -87,12 +89,12 @@ Purpose: membership and roles. **The only authority for "may this user touch thi
 
 - PK `(group_id, user_id)`, `role` (`owner | member`), `joined_at`, `left_at` (soft leave: ledger entries keep pointing at the member row).
 - Index `group_members_user_active_idx (user_id) WHERE left_at IS NULL` serves "list my groups" and the authorization lookup by user.
-- Invariants: other tables use `(group_id, user_id)` as a **composite foreign key into this table**, so a ledger entry, balance or settlement for a non-member is physically impossible. "At least one active owner per group" is enforced in the service layer under the group lock (not expressible as a simple constraint) and tested.
+- Invariants: other tables use `(group_id, user_id)` as a **composite foreign key into this table**, so a ledger entry, balance or settlement for a non-member is physically impossible. "At least one active owner per group" is enforced in the service layer under the group lock, with the deferred constraint trigger `group_members_keep_owner` as the backstop (migration 0001). Rows are never deleted (trigger `group_members_no_delete`).
 
 #### `group_invites`
 Purpose: join codes/links.
 
-- `id`, `group_id`, `code_hash bytea(32)` (code shown once, only its sha256 stored), `created_by`, `expires_at` (mandatory expiry), `max_uses`, `use_count`, `revoked_at`, `created_at`.
+- `id`, `group_id`, `code_hash bytea(32)` (code shown once, only `HMAC-SHA256(INVITE_CODE_PEPPER, code)` stored), `created_by`, `expires_at` (mandatory expiry), `max_uses`, `use_count`, `revoked_at`, `created_at`.
 - Constraints: `UNIQUE(code_hash)` serves join-by-code lookup; `use_count <= max_uses`.
 - Invariant: acceptance increments `use_count` with a guarded `UPDATE ... WHERE use_count < max_uses AND revoked_at IS NULL AND expires_at > now()`, so concurrent accepts cannot exceed `max_uses`.
 

@@ -2,7 +2,7 @@
 
 A Splitwise-style expense-sharing app built as an SDE-2 portfolio project: React Native + TypeScript, Node/Express, **PostgreSQL** (money, ledger, outbox), **MongoDB** (activity feed, comments, audit logs), Redis (rate limits, queues), Razorpay, FCM.
 
-**Status: Phase 0 (architecture and schemas, no feature code).** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
+**Status: Phase 1 backend (auth, groups, members, invites). The mobile app is next.** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
 
 | Document                                                   | What it is                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -21,6 +21,8 @@ npm install
 
 # 2. Create your env file
 Copy-Item .env.example .env
+# then fill in JWT_ACCESS_SECRET and INVITE_CODE_PEPPER (two different values from):
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 # 3. Start PostgreSQL, MongoDB and Redis; waits until all are healthy
 npm run db:up
@@ -31,7 +33,10 @@ npm run db:migrate
 # 5. Prove all three stores work (runs a real Postgres transaction, ensures Mongo indexes, pings Redis)
 npm run smoke
 
-# Quality gates (same as CI)
+# 6. Start the API on http://localhost:3000 (check http://localhost:3000/readyz)
+npm run api:dev
+
+# Quality gates (same as CI). The API tests need step 3 running; they use their own splitledger_test database
 npm run format:check
 npm run lint
 npm run typecheck
@@ -52,7 +57,7 @@ Each `CASE` line states whether it should succeed or error.
 
 ```
 apps/api/          Express API, workers, db/postgres, db/mongo, scripts
-apps/mobile/       React Native app (generated in Phase 1)
+apps/mobile/       React Native app (generated in Phase 1, not here yet)
 packages/shared/   Zod schemas, types, money utils, (later) split + simplify pure functions
 docs/              architecture, design (HLD/LLD per phase), schema, ADRs, perf, metrics
 ```
