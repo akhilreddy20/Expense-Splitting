@@ -46,7 +46,11 @@ export function createTxRunner(pool: Pool, opts: TxOptions = {}): TxRunner {
       try {
         await client.query('BEGIN');
         const result = await fn(new PgTx(client));
-        await client.query('COMMIT');
+        const done = await client.query('COMMIT');
+        // A statement error swallowed inside fn aborts the transaction, and PostgreSQL then answers COMMIT with
+        // ROLLBACK and no error. Never report that as success.
+        if (done.command !== 'COMMIT')
+          throw new Error('transaction was rolled back, not committed');
         return result;
       } catch (err) {
         await client.query('ROLLBACK').catch(() => undefined);

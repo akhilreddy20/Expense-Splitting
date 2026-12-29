@@ -28,7 +28,7 @@ export interface IRefreshTokenRepository {
     p: { familyId: string; tokenHash: Buffer; parentId: string | null; expiresAt: Date },
   ): Promise<{ id: string }>;
   findTokenByHash(tx: Tx, hash: Buffer): Promise<{ id: string; familyId: string } | null>;
-  lockFamily(tx: Tx, familyId: string): Promise<FamilyRow>;
+  lockFamily(tx: Tx, familyId: string): Promise<FamilyRow | null>;
   getToken(tx: Tx, id: string): Promise<TokenRow>;
   findChild(tx: Tx, parentId: string): Promise<TokenRow | null>;
   markUsed(tx: Tx, id: string, at: Date): Promise<boolean>;
@@ -80,7 +80,7 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
     return r.rows[0] ? { id: r.rows[0].id, familyId: r.rows[0].family_id } : null;
   }
 
-  async lockFamily(tx: Tx, familyId: string): Promise<FamilyRow> {
+  async lockFamily(tx: Tx, familyId: string): Promise<FamilyRow | null> {
     const r = await sql(tx).query<{
       id: string;
       user_id: string;
@@ -90,7 +90,8 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
       `SELECT id, user_id, created_at, revoked_at FROM refresh_token_families WHERE id = $1 FOR UPDATE`,
       [familyId],
     );
-    const row = r.rows[0]!;
+    const row = r.rows[0];
+    if (!row) return null;
     return {
       id: row.id,
       userId: row.user_id,
@@ -144,5 +145,18 @@ export class RefreshTokenRepository implements IRefreshTokenRepository {
       [userId],
     );
     return r.rows.map((x) => x.id);
+  }
+
+  /**
+   * Retention (ADR-011): used tokens are kept 7 days for reuse detection, expired ones 1 day.
+   * Returns the number of rows deleted. Not part of IRefreshTokenRepository: only the CLI script calls it.
+   */
+  async purge(tx: Tx, now: Date): Promise<number> {
+    const r = await sql(tx).query(
+      `DELETE FROM refresh_tokens
+       WHERE used_at < $1::timestamptz - interval '7 days' OR expires_at < $1::timestamptz - interval '1 day'`,
+      [now],
+    );
+    return r.rowCount ?? 0;
   }
 }

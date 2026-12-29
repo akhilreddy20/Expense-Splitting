@@ -1,19 +1,29 @@
 -- Phase 1 migration: auth and groups invariants (design: docs/design/phase-1-lld.md section 2.1).
 -- Forward-only. Every rule here has an adversarial case in apps/api/scripts/invariants.sql.
 
--- Refresh tokens: a linear chain. A token has at most one child, and is immutable except the one-time used_at.
+-- Refresh tokens: a linear chain. A token has at most one child, and is immutable except the one-time used_at
+-- (and parent_id, which becomes NULL when the purge deletes the parent).
 CREATE UNIQUE INDEX refresh_tokens_parent_unique ON refresh_tokens (parent_id) WHERE parent_id IS NOT NULL;
 CREATE INDEX refresh_tokens_used_idx ON refresh_tokens (used_at) WHERE used_at IS NOT NULL;
+
+-- Every used token has a child pointing at it, so without SET NULL the 7-day purge could never delete anything.
+ALTER TABLE refresh_tokens DROP CONSTRAINT refresh_tokens_parent_id_fkey;
+ALTER TABLE refresh_tokens ADD CONSTRAINT refresh_tokens_parent_id_fkey
+  FOREIGN KEY (parent_id) REFERENCES refresh_tokens (id) ON DELETE SET NULL;
 
 CREATE FUNCTION refresh_tokens_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id
      OR NEW.family_id IS DISTINCT FROM OLD.family_id
      OR NEW.token_hash IS DISTINCT FROM OLD.token_hash
-     OR NEW.parent_id IS DISTINCT FROM OLD.parent_id
      OR NEW.issued_at IS DISTINCT FROM OLD.issued_at
      OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
     RAISE EXCEPTION 'refresh_tokens: only used_at may change' USING ERRCODE = '23514';
+  END IF;
+  -- parent_id may only become NULL, and only because the purge deleted the parent (the FK's ON DELETE SET NULL).
+  IF NEW.parent_id IS DISTINCT FROM OLD.parent_id
+     AND (NEW.parent_id IS NOT NULL OR EXISTS (SELECT 1 FROM refresh_tokens WHERE id = OLD.parent_id)) THEN
+    RAISE EXCEPTION 'refresh_tokens: parent_id is immutable' USING ERRCODE = '23514';
   END IF;
   IF OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at THEN
     RAISE EXCEPTION 'refresh_tokens: a used token cannot be changed or un-used' USING ERRCODE = '23514';

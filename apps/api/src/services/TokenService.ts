@@ -139,6 +139,7 @@ export class TokenService {
       if (!found) return { kind: 'invalid', reason: 'unknown' };
 
       const fam = await this.refreshRepo.lockFamily(tx, found.familyId);
+      if (!fam) return { kind: 'invalid', reason: 'unknown' };
       const tok = await this.refreshRepo.getToken(tx, found.id);
       const user = await this.users.findById(tx, fam.userId);
       if (!user || user.disabledAt) return { kind: 'invalid', reason: 'user_disabled' };
@@ -218,7 +219,7 @@ export class TokenService {
   /** Revokes the session family of the access token. Idempotent. */
   async revokeSession(userId: string, familyId: string): Promise<void> {
     await this.runTx(async (tx) => {
-      const fam = await this.refreshRepo.lockFamily(tx, familyId).catch(() => null);
+      const fam = await this.refreshRepo.lockFamily(tx, familyId);
       if (fam && fam.userId === userId && !fam.revokedAt) {
         await this.refreshRepo.revokeFamily(tx, familyId, 'logout', this.clock.now());
       }

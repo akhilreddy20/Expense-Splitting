@@ -1,4 +1,4 @@
--- Adversarial checks for the Phase 0 database invariants (docs/schema.md "Invariants").
+-- Adversarial checks for the Phase 0 and Phase 1 database invariants (docs/schema.md "Invariants").
 -- Run against a freshly migrated, EMPTY database:
 --   psql "$DATABASE_URL" -f apps/api/scripts/invariants.sql
 -- Every case prints "CASE n ... EXPECT ..." followed by psql's result. Cases marked EXPECT ERROR must

@@ -82,7 +82,7 @@ export const refreshTokens = pgTable(
     usedAt: ts('used_at'),
   },
   (t) => [
-    foreignKey({ columns: [t.parentId], foreignColumns: [t.id] }),
+    foreignKey({ columns: [t.parentId], foreignColumns: [t.id] }).onDelete('set null'),
     uniqueIndex('refresh_tokens_one_live_per_family')
       .on(t.familyId)
       .where(sql`${t.usedAt} IS NULL`),
