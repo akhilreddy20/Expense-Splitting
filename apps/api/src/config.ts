@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 /** Validated environment. Fail fast at boot rather than at first use. Extended per phase. */
-const envSchema = z.object({
+const storeSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().url(),
   MONGO_URL: z.string().min(1),
   MONGO_DB: z.string().min(1).default('splitledger'),
   REDIS_URL: z.string().url(),
+});
+
+const envSchema = storeSchema.extend({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   JWT_ACCESS_SECRET: z.string().min(32),
@@ -34,7 +37,21 @@ const envSchema = z.object({
   REDIS_KEY_PREFIX: z.string().default('sl:'),
 });
 
+export type StoreConfig = z.infer<typeof storeSchema>;
 export type Config = z.infer<typeof envSchema>;
+
+function invalidEnv(error: z.ZodError): Error {
+  // Names only; never print values (they may be secrets).
+  const fields = error.issues.map((i) => i.path.join('.')).join(', ');
+  return new Error(`Invalid environment configuration: ${fields}`);
+}
+
+/** Connection settings only, for the migrate and smoke scripts: they must not need the API's secrets. */
+export function loadStoreConfig(env: NodeJS.ProcessEnv = process.env): StoreConfig {
+  const parsed = storeSchema.safeParse(env);
+  if (!parsed.success) throw invalidEnv(parsed.error);
+  return parsed.data;
+}
 
 /** OWASP minimum for argon2id (m=19 MiB, t=2). Tests may go lower, production may not. */
 const ARGON2_MIN = { memoryKib: 19456, timeCost: 2 };
@@ -49,11 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   ) {
     throw new Error('Invalid environment configuration: ARGON2_MEMORY_KIB, ARGON2_TIME_COST');
   }
-  if (!parsed.success) {
-    // Names only; never print values (they may be secrets).
-    const fields = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
-    throw new Error(`Invalid environment configuration: ${fields}`);
-  }
+  if (!parsed.success) throw invalidEnv(parsed.error);
   return parsed.data;
 }
 

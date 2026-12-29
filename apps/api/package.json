@@ -2,12 +2,15 @@
   "name": "@splitledger/api",
   "version": "0.0.0",
   "private": true,
-  "description": "Express API, workers, PostgreSQL and MongoDB access. Phase 0: schemas, migrations and connectivity scripts only.",
-  "main": "src/index.ts",
+  "description": "Express API and PostgreSQL access. Phase 1: auth, groups, members and invites.",
+  "main": "src/server.ts",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "echo \"no api tests until Phase 1\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "jest",
     "db:migrate": "tsx scripts/migrate.ts",
+    "tokens:purge": "tsx scripts/purge-tokens.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
@@ -35,7 +38,7 @@
     "@types/pg": "^8.11.10",
     "@types/supertest": "^7.2.1",
     "drizzle-kit": "^0.30.1",
-    "fast-check": "^5.0.1",
+    "fast-check": "^3.23.1",
     "jest": "^30.5.2",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.16",

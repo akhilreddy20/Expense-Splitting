@@ -1,5 +1,6 @@
 import type { AuthResponse, EventMeta, UserDto } from '@splitledger/shared';
 import type { TxRunner } from '../db/postgres/tx';
+import { sha256 } from '../lib/crypto';
 import { AppError } from '../lib/errors';
 import type { OutboxRepository } from '../repositories/OutboxRepository';
 import type { UserRepository, UserRow } from '../repositories/UserRepository';
@@ -28,6 +29,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly outbox: OutboxRepository,
     private readonly throttle: LoginThrottle,
+    private readonly onWarn: (msg: string, data: Record<string, unknown>) => void = () => undefined,
   ) {}
 
   private async respond(user: UserRow, session: IssuedSession): Promise<AuthResponse> {
@@ -67,6 +69,13 @@ export class AuthService {
     return this.respond(user, session);
   }
 
+  /** Logged, not written to the outbox: attackers must not get a free PostgreSQL write amplifier. */
+  private async loginFailed(email: string, ctx: RequestContext): Promise<void> {
+    await this.throttle.recordFailure(email, ctx.ip);
+    const emailHash = sha256(email).toString('hex').slice(0, 16);
+    this.onWarn('failed login', { emailHash, ip: ctx.ip, requestId: ctx.requestId });
+  }
+
   async login(
     input: { email: string; password: string; deviceLabel?: string },
     ctx: RequestContext,
@@ -77,11 +86,11 @@ export class AuthService {
     const invalid = new AppError('INVALID_CREDENTIALS', 'Email or password is incorrect.');
     if (!found || found.disabledAt) {
       await this.passwords.burn(input.password);
-      await this.throttle.recordFailure(input.email, ctx.ip);
+      await this.loginFailed(input.email, ctx);
       throw invalid;
     }
     if (!(await this.passwords.verify(found.passwordHash, input.password))) {
-      await this.throttle.recordFailure(input.email, ctx.ip);
+      await this.loginFailed(input.email, ctx);
       throw invalid;
     }
 

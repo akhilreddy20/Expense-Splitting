@@ -9,7 +9,7 @@
 import { MongoClient } from 'mongodb';
 import { Redis } from 'ioredis';
 import { Pool } from 'pg';
-import { loadConfig, loadDotEnvIfPresent } from '../src/config';
+import { loadStoreConfig, loadDotEnvIfPresent } from '../src/config';
 import { ensureMongoIndexes, COLLECTIONS } from '../src/db/mongo/collections';
 
 const EXPECTED_TABLES = [
@@ -115,7 +115,7 @@ async function checkRedis(url: string): Promise<void> {
 
 async function main(): Promise<void> {
   loadDotEnvIfPresent();
-  const config = loadConfig();
+  const config = loadStoreConfig();
   await checkPostgres(config.DATABASE_URL);
   await checkMongo(config.MONGO_URL, config.MONGO_DB);
   await checkRedis(config.REDIS_URL);
