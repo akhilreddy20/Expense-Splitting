@@ -197,4 +197,18 @@ describe('GET /readyz', () => {
       await noPg.close();
     }
   });
+
+  it('a probe that hangs is reported down after about a second', async () => {
+    const app = await createTestApp({
+      probes: { mongo: () => new Promise<void>(() => undefined) },
+    });
+    try {
+      const started = Date.now();
+      const res = await request(app.app).get('/readyz');
+      expect([res.status, res.body.mongo]).toEqual([200, 'down']);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(950);
+    } finally {
+      await app.close();
+    }
+  });
 });

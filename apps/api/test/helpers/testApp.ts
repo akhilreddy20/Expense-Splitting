@@ -86,7 +86,11 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
     config,
     close: async () => {
       await pool.end();
+      // Disconnecting twice makes ioredis arm a 2 s timer that nothing clears, which keeps the Jest worker alive.
+      if (redis.status === 'end') return;
+      const ended = new Promise<void>((r) => redis.once('end', () => r()));
       redis.disconnect();
+      await ended;
     },
   };
 }

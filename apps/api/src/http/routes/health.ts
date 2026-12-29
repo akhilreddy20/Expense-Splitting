@@ -6,8 +6,20 @@ export interface HealthProbes {
   mongo(): Promise<void>;
 }
 
-const withTimeout = (p: Promise<void>, ms: number) =>
-  Promise.race([p, new Promise<void>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+/** The timer is always cleared: a probe that answers fast must not leave a pending timeout behind. */
+async function withTimeout(p: Promise<void>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      p,
+      new Promise<void>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const probe = (fn: () => Promise<void>): Promise<'ok' | 'down'> =>
   withTimeout(fn(), 1000).then(
