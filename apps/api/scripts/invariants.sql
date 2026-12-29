@@ -117,3 +117,43 @@ SELECT (9007199254740993::bigint + 0)::text AS exact;
 
 \echo CASE 16 EXPECT OK: final balances still sum to zero
 SELECT COALESCE(SUM(balance_minor),0) AS sum_must_be_0 FROM balances WHERE group_id = :'G';
+
+-- ---------------------------------------------------------------------------------------------
+-- Phase 1 (migration 0001) adversarial cases
+-- ---------------------------------------------------------------------------------------------
+
+\echo CASE 17 EXPECT ERROR: the expiry of a refresh token cannot be changed
+UPDATE refresh_tokens SET expires_at = now() + interval '900 days' WHERE token_hash = decode(repeat('aa',32),'hex');
+
+\echo CASE 18 EXPECT OK then ERROR: used_at may be set once, never cleared
+UPDATE refresh_tokens SET used_at = now() WHERE token_hash = decode(repeat('aa',32),'hex');
+UPDATE refresh_tokens SET used_at = NULL WHERE token_hash = decode(repeat('aa',32),'hex');
+
+\echo CASE 19 EXPECT OK then ERROR: a token has at most one child (even across families)
+INSERT INTO refresh_tokens(family_id,token_hash,parent_id,expires_at)
+ SELECT family_id, decode(repeat('cc',32),'hex'), id, now()+interval '30 days' FROM refresh_tokens WHERE token_hash = decode(repeat('aa',32),'hex');
+INSERT INTO refresh_token_families(id,user_id) VALUES ('00000000-0000-0000-0000-0000000000b2',:'B');
+INSERT INTO refresh_tokens(family_id,token_hash,parent_id,expires_at)
+ SELECT '00000000-0000-0000-0000-0000000000b2', decode(repeat('dd',32),'hex'), id, now()+interval '30 days' FROM refresh_tokens WHERE token_hash = decode(repeat('aa',32),'hex');
+
+\echo CASE 20 EXPECT OK then ERROR: a revoked family stays revoked (reason and time frozen)
+UPDATE refresh_token_families SET revoked_at = now(), revoked_reason = 'reuse_detected' WHERE id = '00000000-0000-0000-0000-0000000000b2';
+UPDATE refresh_token_families SET revoked_reason = 'logout' WHERE id = '00000000-0000-0000-0000-0000000000b2';
+
+\echo CASE 21 EXPECT ERROR: the currency of a group never changes
+UPDATE groups SET currency = 'USD' WHERE id = :'G';
+
+\echo CASE 22 EXPECT ERROR: membership rows are history and cannot be deleted
+DELETE FROM group_members WHERE group_id = :'G' AND user_id = :'B';
+
+\echo CASE 23 EXPECT ERROR at COMMIT: the last active owner cannot leave
+BEGIN;
+UPDATE group_members SET left_at = now() WHERE group_id = :'G' AND user_id = :'A';
+COMMIT;
+
+\echo CASE 24 EXPECT OK: ownership can move to another member in one transaction
+BEGIN;
+UPDATE group_members SET role = 'owner' WHERE group_id = :'G' AND user_id = :'B';
+UPDATE group_members SET role = 'member', left_at = now() WHERE group_id = :'G' AND user_id = :'A';
+COMMIT;
+SELECT user_id, role, left_at IS NOT NULL AS left FROM group_members WHERE group_id = :'G' ORDER BY user_id;
