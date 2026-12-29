@@ -1,6 +1,6 @@
 # SplitLedger: overall LLD (living document)
 
-Updated every phase. Current version: **Phase 0** (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
+Updated every phase. Current version: **Phase 0**, plus the approved Phase 1 design additions (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
 
 ## 1. Module map
 
@@ -72,10 +72,10 @@ One response shape for every non-2xx:
 | HTTP | `code` examples | When |
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | Zod failure on params, query or body; `details.fields` |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `REFRESH_REUSED` | missing/invalid/expired access token; reuse detected |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `REFRESH_INVALID`, `REFRESH_REUSED` | missing/invalid/expired access token; bad login; unknown/expired/revoked refresh token; reuse detected |
 | 403 | `FORBIDDEN_ROLE` | member lacks the role (for example owner-only action) |
-| 404 | `NOT_FOUND` | missing resource **or** caller is not a group member (no existence leak) |
-| 409 | `EXPENSE_VERSION_CONFLICT`, `ALREADY_MEMBER`, `ILLEGAL_STATE_TRANSITION` | optimistic conflict or state conflict; may carry server state |
+| 404 | `NOT_FOUND`, `INVITE_INVALID` | missing resource **or** caller is not a group member (no existence leak) |
+| 409 | `EXPENSE_VERSION_CONFLICT`, `ALREADY_MEMBER`, `EMAIL_TAKEN`, `LAST_OWNER`, `MEMBER_HAS_BALANCE`, `GROUP_ARCHIVED`, `ILLEGAL_STATE_TRANSITION` | optimistic conflict or state conflict; may carry server state |
 | 413 | `PAYLOAD_TOO_LARGE` | body limit |
 | 422 | `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD`, `UNBALANCED_SPLIT` | semantically invalid |
 | 429 | `RATE_LIMITED` | with `Retry-After` |
@@ -163,6 +163,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | Phase | What changed in the overall documents |
 |---|---|
 | 0 | Created. Module map, dependency rules, error model, config, logging, migrations, testing strategy, empty catalogs. |
+| 1 (design approved) | Added section 11: Phase 1 error codes, middleware order, lock hierarchy, catalog entries, new dependency rules. Finalized at the Gate B recap. |
 
 ## 10. Interview narrative (low level, system wide)
 
@@ -171,3 +172,11 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 **Trickiest 'how exactly' questions.** (1) *How does the zero-sum guarantee work?* A deferred constraint trigger fires per inserted entry at COMMIT and sums the entries of that ledger transaction (using `numeric`, so no overflow); any non-zero sum aborts the commit. (2) *Why can't a transaction be reversed twice?* `UNIQUE(reverses_txn_id)`. (3) *How do you stop a client reading a stale cursor?* The per-group sequence allocation holds a row lock to commit, so sequence order equals commit order. (4) *How do you keep the Drizzle schema honest when the migrations are hand-written?* A drift check from Phase 1 migrates a scratch database and compares it with `schema.ts`. (5) *What stops a route from writing both databases?* The dependency rules plus review; services that write PostgreSQL never import the Mongo repository, and a lint rule enforces it from Phase 1.
 
 **Bugs this design prevents.** Float rounding drift; lost or duplicated expenses on retry; a client skipping a late-committing change; unbalanced ledgers from application bugs; double-applied payment webhooks; Mongo and PostgreSQL drifting after a crash; IDOR via guessable ids; deadlocks from inconsistent lock order; silent edits to history.
+
+## 11. Phase 1 additions (design approved)
+
+- **Error codes** added: see the table in section 3 (all Phase 1 codes are listed there).
+- **Middleware order** is fixed in `phase-1-lld.md` section 1.6 and applied by one route loop (`RouteDef` tables), so every route gets the same chain and tests can iterate the table.
+- **Lock hierarchy** (extends ADR-005): auth families, idempotency, group sequence row, member rows, balances, invite row. See `phase-1-lld.md` section 7.
+- **Catalog entries:** state machine "Refresh-token family" and "Membership" (phase-1-lld section 5); algorithms "Refresh with rotation, grace and reuse" and "Invite code generation" (section 6); contracts: Phase 1 route schemas (section 3) and the 11 Phase 1 outbox event payloads (section 2.3).
+- **Dependency rule added:** a lint rule forbids `services` importing `express` and `repositories` importing `services`; a route-table meta-test forbids any `:groupId` route without group authorization.

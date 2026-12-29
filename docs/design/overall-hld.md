@@ -1,6 +1,6 @@
 # SplitLedger: overall HLD (living document)
 
-Updated every phase. Current version: **Phase 0**. Companion documents: [`../architecture.md`](../architecture.md) (component diagram, all six flow sequence diagrams, 15 hardest questions), [`../schema.md`](../schema.md), [`../adr/`](../adr/), [`../api-surface.md`](../api-surface.md), [`overall-lld.md`](overall-lld.md).
+Updated every phase. Current version: **Phase 0**, plus the approved Phase 1 design additions. Companion documents: [`../architecture.md`](../architecture.md) (component diagram, all six flow sequence diagrams, 15 hardest questions), [`../schema.md`](../schema.md), [`../adr/`](../adr/), [`../api-surface.md`](../api-surface.md), [`overall-lld.md`](overall-lld.md).
 
 ## 1. Purpose and scope
 
@@ -202,3 +202,11 @@ flowchart LR
 ```
 
 **Caption.** Draw the phone, API and Postgres first, and say "one transaction writes the business change and an outbox row". Then add the relay, queue and the two consumers, saying "at-least-once delivery, idempotent consumers". Finish with Razorpay's webhook arrow into the API and say "client is a hint, webhook is the truth".
+
+## 14. Phase 1 additions (design approved)
+
+- **Security model (section 11) sharpened:** access token is an HS256 JWT with `sub` and `sid` verified without a database read; the refresh token is opaque, single-use, rotating, stored as SHA-256, with reuse detection and a 10 s grace window (ADR-011). Group authorization is one PostgreSQL membership lookup per request with 404 for non-members and an always-an-owner database trigger (ADR-012).
+- **Rate limiting:** two stacked limiters (per-instance in-memory ceiling, then Redis). With Redis down the in-memory one still bounds abuse; failed-login counters fail open.
+- **Capacity:** about 180k refreshes per day (about 20/s peak) and about 1.4M `refresh_tokens` rows with 7-day retention of used tokens.
+- **Known limitations stated up front:** no email verification or password reset; register reveals whether an email exists; a revoked session's access token works for up to 15 minutes.
+- Details: `phase-1-hld.md`.
