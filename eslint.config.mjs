@@ -3,6 +3,9 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 
+const LAYERS =
+  'Layering: routes -> services -> repositories -> db (docs/design/overall-lld.md section 2).';
+
 export default tseslint.config(
   {
     ignores: [
@@ -30,6 +33,33 @@ export default tseslint.config(
     // CLI scripts may print to stdout.
     files: ['apps/api/scripts/**/*.ts'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    files: ['apps/api/src/http/routes/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['**/repositories/*', '**/db/**', 'pg'], message: LAYERS }] },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/services/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['express', '**/http/**', 'pg'], message: LAYERS }] },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/repositories/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['express', '**/http/**', '**/services/*'], message: LAYERS }] },
+      ],
+    },
   },
   prettier,
 );

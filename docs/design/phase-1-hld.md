@@ -1,6 +1,6 @@
 # Phase 1 HLD: Auth and groups (PostgreSQL)
 
-Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. No code yet; implementation is Gate B.** Companion: [`phase-1-lld.md`](phase-1-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2a.
+Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. Gate B: backend implemented and tested, mobile app (section 9) not started.** Companion: [`phase-1-lld.md`](phase-1-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2a.
 
 ## 1. Purpose and scope
 

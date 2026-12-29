@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+export const Uuid = z.string().uuid();
+export const Email = z.string().trim().toLowerCase().email().max(254);
+/** Length counts UTF-16 units; the server NFKC-normalizes before hashing. */
+export const Password = z.string().min(10).max(128);
+export const DisplayName = z.string().trim().min(1).max(80);
+export const DeviceLabel = z.string().trim().min(1).max(60).optional();
+
+const IsoDateTime = z.string().datetime();
+
+export const registerRequestSchema = z
+  .object({ email: Email, password: Password, displayName: DisplayName, deviceLabel: DeviceLabel })
+  .strict();
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
+export const loginRequestSchema = z
+  .object({ email: Email, password: z.string().min(1).max(128), deviceLabel: DeviceLabel })
+  .strict();
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const refreshRequestSchema = z
+  .object({ refreshToken: z.string().min(20).max(200) })
+  .strict();
+export type RefreshRequest = z.infer<typeof refreshRequestSchema>;
+
+export const emptyBodySchema = z.object({}).strict();
+
+export const userDtoSchema = z.object({ id: Uuid, email: Email, displayName: DisplayName });
+export type UserDto = z.infer<typeof userDtoSchema>;
+
+export const authResponseSchema = z.object({
+  user: userDtoSchema,
+  accessToken: z.string(),
+  accessTokenExpiresAt: IsoDateTime,
+  refreshToken: z.string(),
+  refreshTokenExpiresAt: IsoDateTime,
+});
+export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+export const meResponseSchema = z.object({ user: userDtoSchema });
+export type MeResponse = z.infer<typeof meResponseSchema>;

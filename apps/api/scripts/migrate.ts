@@ -6,11 +6,11 @@ import path from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
-import { loadConfig, loadDotEnvIfPresent } from '../src/config';
+import { loadStoreConfig, loadDotEnvIfPresent } from '../src/config';
 
 async function main(): Promise<void> {
   loadDotEnvIfPresent();
-  const config = loadConfig();
+  const config = loadStoreConfig();
   const pool = new Pool({ connectionString: config.DATABASE_URL, max: 1 });
   try {
     await migrate(drizzle(pool), {

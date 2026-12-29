@@ -1,6 +1,6 @@
 # Phase 1 LLD: Auth and groups (PostgreSQL)
 
-Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. No code yet; implementation is Gate B.** Code blocks below are *design* (signatures and schemas Gate B must match), not implementation. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. Gate B: backend implemented and tested, mobile app (section 9) not started.** Where the code differs from the text below, section 12 says so and why. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ## 1. Module and class design
 
@@ -83,7 +83,7 @@ classDiagram
 | Module | Responsibility | Depends on |
 |---|---|---|
 | `PasswordService` | argon2id hash, verify, `needsRehash`, `burn` (dummy verify to equalize timing) | `argon2` |
-| `TokenService` | mint and verify access JWTs; issue, rotate, revoke refresh tokens; never opens a transaction itself | `RefreshTokenRepository`, `Clock`, `jose` |
+| `TokenService` | mint and verify access JWTs; issue, rotate, revoke refresh tokens; `rotate` owns its transaction because the revocation must commit before the 401 | `RefreshTokenRepository`, `Clock`, `jose` |
 | `AuthService` | register, login, refresh, logout use cases; owns the transaction boundary and outbox writes; enforces login throttling | `TokenService`, `PasswordService`, `UserRepository`, `LoginThrottle` |
 | `GroupService` | create, read, list, rename, archive | repositories, `OutboxRepository` |
 | `MembershipService` | role change, remove, leave, with the last-owner and balance rules | `MemberRepository`, `GroupSequenceRepository`, `BalanceReadRepository` |
@@ -202,7 +202,7 @@ No other libraries. `ioredis`, `pg`, `drizzle-orm`, `zod` already exist from Pha
 -- refresh tokens: linear chain, immutable except the one-time used_at
 CREATE UNIQUE INDEX refresh_tokens_parent_unique ON refresh_tokens (parent_id) WHERE parent_id IS NOT NULL;  -- at most one child; also serves findChild
 CREATE INDEX refresh_tokens_used_idx ON refresh_tokens (used_at) WHERE used_at IS NOT NULL;                -- purge of used tokens older than 7 days
--- trigger refresh_tokens_guard: BEFORE UPDATE. Only used_at may change, and only NULL -> value. BEFORE DELETE allowed only for the purge role/script.
+-- trigger refresh_tokens_guard: BEFORE UPDATE. Only used_at may change, and only NULL -> value (plus parent_id -> NULL when the purge deletes the parent). BEFORE DELETE allowed only for the purge role/script.
 -- (purge runs as the app role, so DELETE stays allowed; mutation of any other column or un-using a token raises 23514)
 
 -- families: a revoked family stays revoked
@@ -836,3 +836,19 @@ All tests run in CI against service containers; the coverage threshold on `packa
 5. *Why does the unknown-email path call `burn`?* Without it, unknown emails return in about 1 ms and known ones in about 50 ms, which enumerates accounts through timing even with identical error bodies.
 
 **Bugs this design prevents.** Logging users out because a response was lost on a bad network; replayed refresh tokens silently succeeding because a revocation rolled back; two parallel refreshes presenting the same token because every 401 started its own refresh; IDOR by id guessing; groups left without an owner by a race; invite codes brute-forced from a leaked table; accounts probed through response timing; secrets leaking through logs; a forgotten authorization check on a new group route; invite use limits exceeded by concurrent accepts.
+
+## 12. As built (Gate B, backend): differences from the design
+
+| Difference | Why |
+|---|---|
+| `refresh_tokens.parent_id` foreign key is now `ON DELETE SET NULL`, and the guard trigger allows `parent_id` to become null only once the parent row is gone | **Design flaw found in Gate B.** Every used token has a child pointing at it, so the 7-day purge of section 2.2 always failed with `23503`. Covered by `refresh token purge` tests |
+| `RefreshTokenRepository.lockFamily` returns `FamilyRow \| null` | Logout with an unknown `sid` must be a no-op without hiding real database errors behind a 204 |
+| `withTransaction` checks that PostgreSQL answered `COMMIT` | If a statement error is swallowed inside the callback, PostgreSQL turns `COMMIT` into a silent `ROLLBACK`; that is now an error |
+| `loadStoreConfig` next to `loadConfig` | The migrate, smoke and purge scripts need connection settings only, not the API's secrets |
+| Group, member and invite routes share `routes/groups.ts`; `/me` lives in `routes/auth.ts`; `LoginThrottle` is its own service | Fewer, cohesive files; the route table and its guarantees are unchanged |
+| Repositories are hand-written SQL through `pg`; Drizzle is the schema mirror and the migrator | The locking statements (`FOR UPDATE`, guarded `UPDATE`) stay visible in review |
+| In-memory ceiling is 1200 requests per minute per IP | The design said only "generous" |
+
+**Known behaviour to remember for mobile.** Within the grace window one lost-response retry is forgiven. Three or more *simultaneous* refreshes with the same token are treated as reuse and sign the session out (test #56 shows exactly two succeed). That is why the client's single-flight interceptor (section 9.4) is required, not an optimization.
+
+**Extra tests beyond section 10:** one user accepting the same invite twice at once; every membership writer blocks on the group lock before touching other rows (added after a mutation check showed that removing the lock went unnoticed); transaction runner retry limits; database failure during logout; token purge; production argon2 floor. Tests #60 to #65 belong to the mobile app and are not written yet.
