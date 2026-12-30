@@ -9,7 +9,7 @@ import { RefreshTokenRepository } from '../src/repositories/RefreshTokenReposito
 
 async function main(): Promise<void> {
   loadDotEnvIfPresent();
-  const pool = createPool(loadStoreConfig().DATABASE_URL, 1);
+  const pool = createPool(loadStoreConfig(), { max: 1 });
   try {
     const n = await createTxRunner(pool)((tx) =>
       new RefreshTokenRepository().purge(tx, new Date()),

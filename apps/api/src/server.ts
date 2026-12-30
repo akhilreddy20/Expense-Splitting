@@ -3,6 +3,7 @@ import { MongoClient } from 'mongodb';
 import { createApp } from './http/app';
 import { buildContainer } from './container';
 import { loadConfig, loadDotEnvIfPresent } from './config';
+import { databaseLink } from './db/postgres/connection';
 import { createPool } from './db/postgres/pool';
 import { createLogger } from './lib/logger';
 import { sql, poolTx } from './db/postgres/tx';
@@ -11,7 +12,13 @@ async function main(): Promise<void> {
   loadDotEnvIfPresent();
   const config = loadConfig();
   const logger = createLogger(config.LOG_LEVEL);
-  const pool = createPool(config.DATABASE_URL);
+  const pool = createPool(config, {
+    onError: (e) => logger.warn({ reason: e.message }, 'idle postgres connection dropped'),
+  });
+  const link = databaseLink(config);
+  if (link === 'unverified' || link === 'plaintext') {
+    logger.warn({ link }, 'database connection is not verified: set DATABASE_CA_CERT (see README)');
+  }
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
   redis.on('error', (e: Error) => logger.warn({ reason: e.message }, 'redis error'));
   // The limiter store uploads its script on creation, so give Redis a moment. If it is down, start anyway (fail open).

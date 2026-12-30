@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 import Redis from 'ioredis';
-import { Pool } from 'pg';
+import type { Pool } from 'pg';
 import request from 'supertest';
 import { loadConfig, type Config } from '../../src/config';
 import { buildContainer, type Container } from '../../src/container';
+import { createPool } from '../../src/db/postgres/pool';
 import { createApp, type BuiltApp } from '../../src/http/app';
 import type { Clock } from '../../src/lib/clock';
 import { createLogger } from '../../src/lib/logger';
@@ -55,7 +56,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       cb();
     },
   });
-  const pool = new Pool({ connectionString: config.DATABASE_URL, max: 30 });
+  const pool = createPool(config, { max: 30 });
   const redis = new Redis(opts.redisUrl ?? config.REDIS_URL, {
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,

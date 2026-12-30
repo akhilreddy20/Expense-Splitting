@@ -1,9 +1,15 @@
 import { z } from 'zod';
+import { databaseLink } from './db/postgres/connection';
 
 /** Validated environment. Fail fast at boot rather than at first use. Extended per phase. */
 const storeSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().url(),
+  /** CA certificate file for a remote PostgreSQL. Relative paths start at the repository root. */
+  DATABASE_CA_CERT: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
   MONGO_URL: z.string().min(1),
   MONGO_DB: z.string().min(1).default('splitledger'),
   REDIS_URL: z.string().url(),
@@ -46,10 +52,22 @@ function invalidEnv(error: z.ZodError): Error {
   return new Error(`Invalid environment configuration: ${fields}`);
 }
 
+/** Production must encrypt AND know who it is talking to. Development only gets a warning. */
+function requireVerifiedDatabase(c: StoreConfig): void {
+  if (c.NODE_ENV !== 'production') return;
+  const link = databaseLink(c);
+  if (link === 'unverified' || link === 'plaintext') {
+    throw new Error(
+      'Invalid environment configuration: DATABASE_CA_CERT (production needs a verified database connection)',
+    );
+  }
+}
+
 /** Connection settings only, for the migrate and smoke scripts: they must not need the API's secrets. */
 export function loadStoreConfig(env: NodeJS.ProcessEnv = process.env): StoreConfig {
   const parsed = storeSchema.safeParse(env);
   if (!parsed.success) throw invalidEnv(parsed.error);
+  requireVerifiedDatabase(parsed.data);
   return parsed.data;
 }
 
@@ -67,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Invalid environment configuration: ARGON2_MEMORY_KIB, ARGON2_TIME_COST');
   }
   if (!parsed.success) throw invalidEnv(parsed.error);
+  requireVerifiedDatabase(parsed.data);
   return parsed.data;
 }
 

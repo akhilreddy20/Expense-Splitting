@@ -8,6 +8,10 @@ import { TEST_DATABASE_URL } from './env';
 export default async function globalSetup(): Promise<void> {
   const url = new URL(TEST_DATABASE_URL);
   const dbName = url.pathname.slice(1);
+  // This setup DROPS the database. Never let a wrong TEST_DATABASE_URL point it at real data.
+  if (!/_test$/.test(dbName)) {
+    throw new Error(`TEST_DATABASE_URL must name a database ending in "_test", got "${dbName}"`);
+  }
   const admin = new URL(TEST_DATABASE_URL);
   admin.pathname = '/postgres';
   const adminPool = new Pool({ connectionString: admin.toString(), max: 1 });
