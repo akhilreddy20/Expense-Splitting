@@ -17,7 +17,7 @@ Verified against PostgreSQL 16 by `apps/api/scripts/invariants.sql` (16 cases). 
 - Cost: triggers add hidden behavior (documented in `schema.md`); per-row firing is O(k^2) per transaction of k entries (negligible for k up to about 12; use transition-table triggers if that changes); bulk loads for the perf seed script must still satisfy them (the seed inserts balanced transactions; it does not disable triggers).
 - Not enforced in SQL by design: that entries equal payers-minus-splits and that `balances` equals the ledger. Those are application logic proven by property tests and the reconciliation test. Superuser can still disable triggers; that is an operational control, not a code path.
 
-## Amendment (Phase 2 design, proposed, decision D9): the ledger must match its expense
+## Amendment (Phase 2, decision D9): the ledger must match its expense
 
 The last consequence above left one check out of the database: that entries equal payers minus splits. While designing Phase 2 this was tried, and an expense whose ledger entries had all signs swapped was accepted, because it still sums to zero. Everybody's debt would be reversed, in a table that can never be corrected in place.
 

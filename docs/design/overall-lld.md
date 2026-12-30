@@ -168,7 +168,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | 1 (backend built) | Implemented; layering is enforced by ESLint `no-restricted-imports`. Differences from the design: phase-1-lld section 12. |
 | 1 (hardening) | ADR-013 and migration `0002`; connection loss, 503 mapping, text rules, IPv6 limits. Every new table must enable row level security. |
 | 1 (mobile) | App in `apps/mobile`, outside the workspaces (ADR-014). Differences from the design: phase-1-lld section 12. |
-| 2 (design proposed) | phase-2-hld and phase-2-lld; ADR-015 to ADR-017, amendment to ADR-006; error codes, algorithms and state machines above. |
+| 2 (design approved) | phase-2-hld and phase-2-lld; ADR-015 to ADR-017, amendment to ADR-006; error codes, algorithms and state machines above. |
 
 ## 10. Interview narrative (low level, system wide)
 

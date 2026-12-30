@@ -1,6 +1,6 @@
 # ADR-015: One split engine, largest remainder, fair ties
 
-**Status:** Proposed (Phase 2, decision D3)
+**Status:** Accepted (Phase 2, decision D3)
 
 ## Context
 

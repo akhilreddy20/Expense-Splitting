@@ -1,6 +1,6 @@
 # ADR-017: Stable expense order, and guards for the revision chain
 
-**Status:** Proposed (Phase 2). Amends the index of ADR-010.
+**Status:** Accepted (Phase 2). Amends the index of ADR-010.
 
 ## Context
 

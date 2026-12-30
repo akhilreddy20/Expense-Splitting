@@ -211,7 +211,7 @@ flowchart LR
 - **Known limitations stated up front:** no email verification or password reset; register reveals whether an email exists; a revoked session's access token works for up to 15 minutes.
 - Details: `phase-1-hld.md`.
 
-## 15. Phase 2 additions (design proposed)
+## 15. Phase 2 additions
 
 - **Writing money:** one transaction per expense holds the revision, payers, splits, ledger, balances, change row, outbox row and idempotency record. One lock per group, taken first.
 - **Two layers of proof:** a pure split engine tested with random input, and commit-time checks in the database, now including "the ledger matches its expense" (ADR-006, amended).

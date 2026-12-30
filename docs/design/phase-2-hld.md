@@ -1,6 +1,6 @@
 # Phase 2 HLD: Expenses, splits, ledger and balances
 
-Status: **Gate A: waiting for `APPROVED: design Phase 2`. No code yet.** Companion: [`phase-2-lld.md`](phase-2-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2b.
+Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: in progress.** Companion: [`phase-2-lld.md`](phase-2-lld.md). System context: [`overall-hld.md`](overall-hld.md), [`../architecture.md`](../architecture.md) flow 2b.
 
 ## 1. Purpose and scope
 
@@ -193,11 +193,11 @@ Draw three columns. Left: phone with "input + key". Middle: a box "one transacti
 4. *What if someone edits an expense from two years ago that includes a person who left?* If the change moves their balance, it is refused. They left with zero, and creating a debt for somebody who cannot see it would be wrong.
 5. *Can the preview on the phone differ from the server?* Only if the app is older than the server's rules. It is the same code and the same input, and the server's answer replaces the preview.
 
-## 10. Open decisions (hard rule 10)
+## 10. Decisions (hard rule 10), confirmed at the Gate A approval
 
-Please confirm or change these. The recommendation is what the design assumes.
+All nine were accepted as recommended.
 
-| # | Question | Recommended | Alternative | Why it matters |
+| # | Question | Decided | Alternative | Why it matters |
 |---|---|---|---|---|
 | **D1** | Build durable idempotency now or in Phase 5? | **Now**, in PostgreSQL | Phase 5, as the Phase 1 documents said | Without it, one bad connection can record an expense twice |
 | **D2** | Who may edit or delete an expense? | **Any active member**, like Splitwise; history shows who did it | only the author and the group's owners | Convenience against control. Can be tightened later without a schema change |

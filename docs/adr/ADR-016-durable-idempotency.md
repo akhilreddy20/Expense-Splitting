@@ -1,6 +1,6 @@
 # ADR-016: Idempotency keys live in PostgreSQL, from Phase 2
 
-**Status:** Proposed (Phase 2, decision D1)
+**Status:** Accepted (Phase 2, decision D1)
 
 ## Context
 

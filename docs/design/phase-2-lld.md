@@ -1,6 +1,6 @@
 # Phase 2 LLD: Expenses, splits, ledger and balances
 
-Status: **Gate A: waiting for `APPROVED: design Phase 2`. No code yet.** Code blocks are design: signatures, schemas and statements that Gate B must match. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: in progress.** Code blocks are design: signatures, schemas and statements that Gate B must match. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ---
 
