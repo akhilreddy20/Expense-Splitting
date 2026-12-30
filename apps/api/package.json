@@ -2,7 +2,7 @@
   "name": "@splitledger/api",
   "version": "0.0.0",
   "private": true,
-  "description": "Express API and PostgreSQL access. Phase 1: auth, groups, members and invites.",
+  "description": "Express API and PostgreSQL access: auth, groups, invites, expenses and balances.",
   "main": "src/server.ts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
@@ -11,6 +11,7 @@
     "test": "jest",
     "db:migrate": "tsx scripts/migrate.ts",
     "tokens:purge": "tsx scripts/purge-tokens.ts",
+    "idempotency:purge": "tsx scripts/purge-idempotency.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
