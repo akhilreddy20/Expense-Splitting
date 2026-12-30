@@ -3,6 +3,8 @@ import { connectionOptions, type DatabaseSettings } from './connection';
 
 // bigint columns (money) must never pass through JS numbers: keep them as strings and convert explicitly.
 types.setTypeParser(20, (v) => v);
+// A DATE is a day, not a moment. The default (a Date at local midnight) becomes the day before in India once it is JSON.
+types.setTypeParser(1082, (v) => v);
 
 export interface PoolOptions {
   max?: number;

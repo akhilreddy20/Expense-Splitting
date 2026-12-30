@@ -199,6 +199,7 @@ export const expenses = pgTable(
       .references(() => users.id),
     clientOpId: uuid('client_op_id'),
     groupSeq: bigint('group_seq', { mode: 'bigint' }).notNull(),
+    firstSeq: bigint('first_seq', { mode: 'bigint' }).notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -209,10 +210,10 @@ export const expenses = pgTable(
       .on(t.supersedesId)
       .where(sql`${t.supersedesId} IS NOT NULL`),
     uniqueIndex('expenses_client_op_unique')
-      .on(t.groupId, t.clientOpId)
+      .on(t.createdBy, t.clientOpId)
       .where(sql`${t.clientOpId} IS NOT NULL`),
     index('expenses_history_keyset_idx')
-      .on(t.groupId, t.expenseDate.desc(), t.id.desc())
+      .on(t.groupId, t.expenseDate.desc(), t.firstSeq.desc())
       .where(sql`${t.supersededById} IS NULL AND ${t.revisionKind} <> 'delete'`),
   ],
 );
@@ -401,8 +402,8 @@ export const idempotencyKeys = pgTable(
     requestHash: bytea('request_hash').notNull(),
     method: text('method').notNull(),
     path: text('path').notNull(),
-    responseStatus: smallint('response_status').notNull(),
-    responseBody: jsonb('response_body').notNull(),
+    responseStatus: smallint('response_status'),
+    responseBody: jsonb('response_body'),
     createdAt: ts('created_at').notNull().defaultNow(),
     expiresAt: ts('expires_at').notNull(),
   },
