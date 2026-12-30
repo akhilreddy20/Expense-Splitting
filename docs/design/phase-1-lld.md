@@ -1,6 +1,6 @@
 # Phase 1 LLD: Auth and groups (PostgreSQL)
 
-Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. Gate B: backend implemented and tested, mobile app (section 9) not started.** Where the code differs from the text below, section 12 says so and why. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 1`), decisions D1 to D8 accepted as recommended. Gate B: backend and mobile app implemented.** Where the code differs from the text below, section 12 says so and why. Companion: [`phase-1-hld.md`](phase-1-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ## 1. Module and class design
 
@@ -864,4 +864,21 @@ All tests run in CI against service containers; the coverage threshold on `packa
 
 **Known behaviour to remember for mobile.** Within the grace window one lost-response retry is forgiven. Three or more *simultaneous* refreshes with the same token are treated as reuse and sign the session out (test #56 shows exactly two succeed). That is why the client's single-flight interceptor (section 9.4) is required, not an optimization.
 
-**Extra tests beyond section 10:** one user accepting the same invite twice at once; every membership writer blocks on the group lock before touching other rows (added after a mutation check showed that removing the lock went unnoticed); transaction runner retry limits; database failure during logout; token purge; production argon2 floor. Tests #60 to #65 belong to the mobile app and are not written yet.
+**Extra tests beyond section 10:** one user accepting the same invite twice at once; every membership writer blocks on the group lock before touching other rows (added after a mutation check showed that removing the lock went unnoticed); transaction runner retry limits; database failure during logout; token purge; production argon2 floor. Tests #60 to #65 are in `apps/mobile/test`.
+
+**Mobile app: differences from section 9.**
+
+| Difference | Why |
+|---|---|
+| No early refresh "60 s before expiry"; the app refreshes when the server says `TOKEN_EXPIRED` (or `UNAUTHENTICATED`) | A phone with a wrong clock would refresh on every request. The cost is one extra round trip every 15 minutes |
+| A 401 that arrives after another request already refreshed only retries | The design would have refreshed again |
+| A refresh without an answer is repeated once: the first attempt gives up after 8 s | That lands inside the server's 10 s grace window, so a lost response no longer signs the user out |
+| Every sign-in and sign-out starts a new *epoch*; late answers and late refreshes from an older epoch are dropped | Signing out during a refresh would otherwise bring the session back, or a slow request of one user could act for the next |
+| `VALIDATION_FAILED` on refresh also ends the session | A damaged stored token can never become valid |
+| If the Keystore refuses a write twice, the session continues in memory | The server has already rotated; signing out now would be worse |
+| "Sign out on all devices" fails visibly when the server cannot be reached; plain sign out always works | Claiming that other devices were signed out would be false |
+| The query cache is emptied when the user changes | The next user must not see the previous user's groups |
+| `localhost:3000` through `adb reverse` instead of `10.0.2.2` or a LAN address | One setting for emulators and phones |
+| Not an npm workspace | ADR-014 |
+
+`apps/api/test/integration/mobileClient.test.ts` runs the app's real API client against the real server, including parallel requests after expiry and a stolen token.

@@ -17,3 +17,4 @@ Short, honest records: context, options, decision, consequences. A decision is c
 | [011](ADR-011-auth-token-design.md) | HS256 access JWT, opaque rotating refresh token, 10 s grace, 7-day used-token retention | Accepted |
 | [012](ADR-012-group-authorization.md) | Per-request PostgreSQL membership check, 404 for non-members, always-an-owner trigger | Accepted |
 | [013](ADR-013-hosted-database-hardening.md) | Hosted databases: always TLS, row level security with no policies on every table | Accepted |
+| [014](ADR-014-mobile-app-outside-workspaces.md) | The mobile app installs on its own, outside the npm workspaces | Accepted |

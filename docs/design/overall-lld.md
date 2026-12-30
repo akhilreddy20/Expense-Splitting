@@ -1,6 +1,6 @@
 # SplitLedger: overall LLD (living document)
 
-Updated every phase. Current version: **Phase 1 backend** (mobile app pending) (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
+Updated every phase. Current version: **Phase 1** (backend and mobile app) (module map, cross-cutting design, empty catalogs). Each later phase appends to the catalogs in section 8 and lists what changed in section 9. Companion: [`overall-hld.md`](overall-hld.md), [`../schema.md`](../schema.md).
 
 ## 1. Module map
 
@@ -166,6 +166,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | 1 (design approved) | Added section 11: Phase 1 error codes, middleware order, lock hierarchy, catalog entries, new dependency rules. |
 | 1 (backend built) | Implemented; layering is enforced by ESLint `no-restricted-imports`. Differences from the design: phase-1-lld section 12. |
 | 1 (hardening) | ADR-013 and migration `0002`; connection loss, 503 mapping, text rules, IPv6 limits. Every new table must enable row level security. |
+| 1 (mobile) | App in `apps/mobile`, outside the workspaces (ADR-014). Differences from the design: phase-1-lld section 12. |
 
 ## 10. Interview narrative (low level, system wide)
 
