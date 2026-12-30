@@ -3,6 +3,7 @@ import { rateLimit, type RateLimitRequestHandler } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import type { RequestHandler } from 'express';
 import { AppError } from '../../lib/errors';
+import { ipKey } from '../../lib/ipKey';
 
 export type RateTier = 'authStrict' | 'refresh' | 'write' | 'read' | 'health';
 
@@ -44,7 +45,6 @@ function make(
     // Redis down: let the request through. The in-memory ceiling still bounds abuse.
     passOnStoreError: true,
     keyGenerator: (req) => key(req),
-    validate: { keyGeneratorIpFallback: false },
     handler: (req, _res, next, options) => {
       const reset = (req as { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
       const ms = reset ? reset.getTime() - Date.now() : options.windowMs;
@@ -63,17 +63,17 @@ export function createLimiters(redis: Redis, prefix: string): Limiters {
     if (!h) cache.set(k, (h = build()));
     return h as RequestHandler;
   };
-  const ipKey = (req: Parameters<RequestHandler>[0]) => req.ip ?? 'unknown';
+  const byIp = (req: Parameters<RequestHandler>[0]) => ipKey(req.ip);
   return {
     // per-instance, in-memory, generous: still bounds abuse if Redis is down
-    ceiling: make(null, prefix, 'ceiling', 1200, ipKey),
+    ceiling: make(null, prefix, 'ceiling', 1200, byIp),
     ip: (tier) =>
-      memo(`ip:${tier}`, () => make(redis, prefix, `ip:${tier}`, IP_LIMITS[tier], ipKey)),
+      memo(`ip:${tier}`, () => make(redis, prefix, `ip:${tier}`, IP_LIMITS[tier], byIp)),
     user: (tier) => {
       const limit = USER_LIMITS[tier];
       if (!limit) return (_req, _res, next) => next();
       return memo(`user:${tier}`, () =>
-        make(redis, prefix, `user:${tier}`, limit, (req) => req.auth?.userId ?? ipKey(req)),
+        make(redis, prefix, `user:${tier}`, limit, (req) => req.auth?.userId ?? byIp(req)),
       );
     },
   };

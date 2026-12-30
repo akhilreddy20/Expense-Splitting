@@ -9,8 +9,26 @@ interface Mapped {
   details?: Record<string, unknown>;
 }
 
+const UNAVAILABLE = new Set([
+  ...['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'EPIPE'],
+  // SQLSTATE: server shutting down, crashed, starting up, too many connections
+  ...['57P01', '57P02', '57P03', '53300'],
+]);
+
+/** The connection failed, not the query. Clients may retry, so this is a 503 and never a 500. */
+function isDatabaseUnavailable(e: { code?: string; message?: string }): boolean {
+  if (e.code && (UNAVAILABLE.has(e.code) || e.code.startsWith('08'))) return true;
+  return /^(Connection terminated|timeout exceeded when trying to connect)/.test(e.message ?? '');
+}
+
 function mapUnknown(err: unknown, log: Logger, requestId: string): Mapped {
-  const e = err as { type?: string; code?: string; constraint?: string; message?: string };
+  const e = err as {
+    type?: string;
+    code?: string;
+    constraint?: string;
+    message?: string;
+    status?: number;
+  };
   // body-parser errors
   if (e.type === 'entity.too.large')
     return { code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large.' };
@@ -27,6 +45,17 @@ function mapUnknown(err: unknown, log: Logger, requestId: string): Mapped {
   }
   if (e.code === '23514' && /must keep an active owner/.test(e.message ?? '')) {
     return { code: 'LAST_OWNER', message: 'A group must keep at least one owner.' };
+  }
+  // Other mistakes in the request itself (bad percent-encoding, corrupt gzip): body-parser and the router set a 4xx.
+  if (typeof e.status === 'number' && e.status >= 400 && e.status < 500) {
+    return { code: 'VALIDATION_FAILED', message: 'The request is malformed.' };
+  }
+  if (isDatabaseUnavailable(e)) {
+    log.error({ requestId, err: { code: e.code, message: e.message } }, 'postgres unavailable');
+    return {
+      code: 'DEPENDENCY_UNAVAILABLE',
+      message: 'Service temporarily unavailable. Try again.',
+    };
   }
   log.error(
     { requestId, err: { name: (err as Error)?.name, code: e.code, message: e.message } },

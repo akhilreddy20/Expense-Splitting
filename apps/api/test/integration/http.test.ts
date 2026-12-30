@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { sha256 } from '../../src/lib/crypto';
+import { LoginThrottle } from '../../src/services/LoginThrottle';
 import { apiErrorBodySchema } from '@splitledger/shared';
 import { authed, createTestApp, freshIp, registerUser, type TestApp } from '../helpers/testApp';
 
@@ -53,6 +55,40 @@ describe('body limits', () => {
     expect([bad.status, bad.body.error.code]).toEqual([400, 'VALIDATION_FAILED']);
     const form = await login().type('form').send({ email: 'a@b.co' });
     expect([form.status, form.body.error.code]).toEqual([400, 'VALIDATION_FAILED']);
+  });
+});
+
+describe('hostile input is a 400, never a 500', () => {
+  const code = (r: request.Response) => [r.status, r.body.error?.code];
+  const invalid = [400, 'VALIDATION_FAILED'];
+
+  it('characters the databases cannot store', async () => {
+    const u = await registerUser(t);
+    for (const bad of ['a\\u0000b', 'a\\nb', 'x\\ud800y', '\\udc00']) {
+      const res = await authed(t, u)
+        .post('/v1/groups')
+        .set('Content-Type', 'application/json')
+        .send(`{"name":"${bad}","currency":"INR"}`);
+      expect([bad, ...code(res)]).toEqual([bad, ...invalid]);
+    }
+    const ok = await authed(t, u)
+      .post('/v1/groups')
+      .send({ name: 'Goa 🏖️ नमस्ते', currency: 'INR' });
+    expect([ok.status, ok.body.name]).toEqual([201, 'Goa 🏖️ नमस्ते']);
+  });
+
+  it('broken percent-encoding and a corrupt compressed body', async () => {
+    const u = await registerUser(t);
+    expect(code(await authed(t, u).get('/v1/groups/%E0%A4%A'))).toEqual(invalid);
+    const gz = await request(t.app)
+      .post('/v1/auth/login')
+      .set({
+        'X-Forwarded-For': freshIp(),
+        'Content-Type': 'application/json',
+        'Content-Encoding': 'gzip',
+      })
+      .send('not gzip');
+    expect(code(gz)).toEqual(invalid);
   });
 });
 
@@ -131,6 +167,36 @@ describe('rate limit', () => {
     const retry = Number(res.headers['retry-after']);
     expect(retry).toBeGreaterThanOrEqual(1);
     expect(retry).toBeLessThanOrEqual(60);
+  });
+
+  it('changing IPv6 address inside one network does not dodge the limit', async () => {
+    const net = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
+    const statuses: number[] = [];
+    for (let i = 1; i <= 11; i++) {
+      const res = await request(t.app)
+        .post('/v1/auth/login')
+        .set('X-Forwarded-For', `${net}::${i.toString(16)}`)
+        .send({ email: `${randomUUID()}@x.com`, password: 'x' });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([...Array(10).fill(401), 429]);
+  });
+
+  it('failed-login counters always expire, and the window is not extended by later failures', async () => {
+    const throttle = new LoginThrottle(t.redis, t.config.REDIS_KEY_PREFIX);
+    const email = `${randomUUID()}@x.com`;
+    await throttle.recordFailure(email, '10.1.1.1');
+    const keys = await t.redis.keys(
+      `${t.config.REDIS_KEY_PREFIX}lf:*${sha256(email).toString('hex')}*`,
+    );
+    expect(keys).toHaveLength(2);
+    for (const k of keys) {
+      expect(await t.redis.ttl(k)).toBeGreaterThan(3590);
+      await t.redis.expire(k, 100);
+    }
+    await throttle.recordFailure(email, '10.1.1.1');
+    for (const k of keys)
+      expect([await t.redis.get(k), (await t.redis.ttl(k)) <= 100]).toEqual(['2', true]);
   });
 
   it('11th failed login for one email and IP returns 429 even with the right password; success resets the pair counter', async () => {
