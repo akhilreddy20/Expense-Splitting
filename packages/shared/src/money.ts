@@ -30,6 +30,9 @@ export const signedMinorSchema = z
   .regex(/^-?(0|[1-9][0-9]{0,17})$/, 'signed integer string of minor units')
   .transform((s) => BigInt(s));
 
+/** An amount that stays text, for payloads that are stored as JSON (outbox). */
+export const minorTextSchema = z.string().regex(/^-?(0|[1-9][0-9]{0,17})$/);
+
 /** Serialize a bigint to its wire form. */
 export function minorToWire(n: bigint): string {
   return n.toString(10);

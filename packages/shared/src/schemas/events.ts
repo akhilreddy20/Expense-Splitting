@@ -1,12 +1,30 @@
 import { z } from 'zod';
 import { MEMBER_ROLES } from '../enums';
+import { minorTextSchema } from '../money';
+import { CATEGORIES, CHANGED_PARTS } from './expenses';
 
 /**
- * Payload schemas for the Phase 1 event types (docs/design/phase-1-lld.md section 2.3).
- * Payloads never contain tokens, invite codes, hashes or passwords.
+ * Payload schemas for every event type that is emitted today (phase-1-lld.md 2.3, phase-2-lld.md 3).
+ * Payloads never contain tokens, invite codes, hashes, passwords or email addresses. Amounts are decimal strings.
  */
 const Uuid = z.uuid();
 const Role = z.enum(MEMBER_ROLES);
+
+const expenseFacts = {
+  groupId: Uuid,
+  expenseKey: Uuid,
+  version: z.int().min(1),
+  description: z.string(),
+  currency: z.string().length(3),
+  totalMinor: minorTextSchema,
+  /** Everyone who paid or shares: the people a notification is about. */
+  people: z.array(Uuid),
+};
+const expenseContent = {
+  ...expenseFacts,
+  category: z.enum(CATEGORIES).nullable(),
+  expenseDate: z.iso.date(),
+};
 
 export const eventPayloadSchemas = {
   'auth.registered': z.object({ userId: Uuid }),
@@ -34,10 +52,17 @@ export const eventPayloadSchemas = {
     maxUses: z.number().int().nullable(),
   }),
   'invite.revoked': z.object({ groupId: Uuid, inviteId: Uuid }),
+  'expense.created': z.object(expenseContent),
+  'expense.edited': z.object({
+    ...expenseContent,
+    previousTotalMinor: minorTextSchema,
+    changed: z.array(z.enum(CHANGED_PARTS)),
+  }),
+  'expense.deleted': z.object(expenseFacts),
 } as const;
 
-export type Phase1EventType = keyof typeof eventPayloadSchemas;
-export type EventPayload<T extends Phase1EventType> = z.infer<(typeof eventPayloadSchemas)[T]>;
+export type EmittedEventType = keyof typeof eventPayloadSchemas;
+export type EventPayload<T extends EmittedEventType> = z.infer<(typeof eventPayloadSchemas)[T]>;
 
 /** Request metadata stamped on every outbox payload for the audit projector. */
 export const eventMetaSchema = z.object({

@@ -2,13 +2,13 @@ import {
   eventPayloadSchemas,
   type EventMeta,
   type EventPayload,
-  type Phase1EventType,
+  type EmittedEventType,
 } from '@splitledger/shared';
 import { sql, type Tx } from '../db/postgres/tx';
 
-export interface OutboxAppend<T extends Phase1EventType> {
+export interface OutboxAppend<T extends EmittedEventType> {
   type: T;
-  aggregateType: 'user' | 'group' | 'invite';
+  aggregateType: 'user' | 'group' | 'invite' | 'expense';
   aggregateId: string;
   groupId: string | null;
   actorId: string | null;
@@ -21,7 +21,7 @@ export interface OutboxAppend<T extends Phase1EventType> {
  * shared schema before the INSERT, so a bad event fails the whole transaction instead of poisoning the outbox.
  */
 export class OutboxRepository {
-  async append<T extends Phase1EventType>(tx: Tx, e: OutboxAppend<T>): Promise<void> {
+  async append<T extends EmittedEventType>(tx: Tx, e: OutboxAppend<T>): Promise<void> {
     const data = eventPayloadSchemas[e.type].parse(e.payload);
     await sql(tx).query(
       `INSERT INTO outbox (group_id, actor_id, aggregate_type, aggregate_id, event_type, payload)

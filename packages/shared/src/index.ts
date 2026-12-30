@@ -5,3 +5,8 @@ export * from './errors';
 export * from './schemas/auth';
 export * from './schemas/groups';
 export * from './schemas/events';
+export * from './schemas/expenses';
+export * from './moneyText';
+export * from './split/check';
+export * from './split/engine';
+export * from './split/hash';

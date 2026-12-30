@@ -16,9 +16,11 @@ For equal remainders (every equal split has them): order by user id, by input or
 
 ## Decision
 
-`packages/shared` holds one pure function used by the server and the app. Weights are integers (1, basis points, or share counts), amounts are `bigint`. Ties are ordered by FNV-1a over `expenseKey:userId`, then by user id.
+`packages/shared` holds one pure function used by the server and the app. Weights are integers (1, basis points, or share counts), amounts are `bigint`. Ties are ordered by a 32-bit hash of `expenseKey:userId` (FNV-1a plus the MurmurHash3 finalizer), then by user id.
 
-Tried with 200,000 random splits: every total exact, no share a full unit off, independent of input order. On 3,000 bills of 100.00 between three people, ordering by user id gave the odd paisa to the same person every time; with the hash the counts were 970, 1,025 and 1,005.
+Tried with 200,000 random splits: every total exact, no share a full unit off, independent of input order. On 3,000 bills of 100.00 between three people, ordering by user id gave the odd paisa to the same person every time.
+
+**Corrected in Gate B.** The design used plain FNV-1a. A test with similar user ids showed one of three people getting the odd paisa 50% of the time, because FNV barely mixes the last characters. With the finalizer the shares are 33 to 34% for three people and 20% for five, for similar and for random ids (30,000 bills each).
 
 ## Consequences
 
