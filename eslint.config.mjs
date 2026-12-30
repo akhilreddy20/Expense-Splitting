@@ -1,6 +1,7 @@
 // @ts-check
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
 import prettier from 'eslint-config-prettier';
 
 const LAYERS =
@@ -13,7 +14,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       '**/jest.config.js',
-      'apps/mobile/**', // linted with the RN preset once the app is generated (Phase 1)
+      'apps/mobile/android/**',
+      'apps/mobile/build/**',
       'apps/api/src/db/postgres/migrations/**',
     ],
   },
@@ -58,6 +60,36 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ['express', '**/http/**', '**/services/*'], message: LAYERS }] },
+      ],
+    },
+  },
+  {
+    files: ['apps/mobile/{src,test}/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
+  },
+  {
+    // Tooling config that Metro, Babel and Jest load as CommonJS
+    files: ['apps/mobile/*.js'],
+    languageOptions: {
+      globals: { module: 'writable', require: 'readonly', __dirname: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // The session and API client must stay free of React Native, so they can be tested against the real server.
+    files: ['apps/mobile/src/api/**/*.ts', 'apps/mobile/src/session/session.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['react', 'react-native', 'react-native-*'],
+              message: 'Keep this layer plain TypeScript.',
+            },
+          ],
+        },
       ],
     },
   },
