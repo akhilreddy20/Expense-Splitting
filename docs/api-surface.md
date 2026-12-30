@@ -26,10 +26,10 @@ Base path `/v1`. JSON everywhere. Minor-unit amounts are decimal strings. Every 
 | 1 | POST | `/invites/accept` `{code}` | JWT | no | no (user is not yet a member) | auth | PG invites | PG member, invite use_count, outbox |
 | 2 | POST | `/groups/:groupId/expenses` | JWT | **yes** | yes | write | PG | PG expense, payers, splits, ledger, balances, changes, outbox, idem |
 | 2 | PUT | `/groups/:groupId/expenses/:expenseKey` (edit, needs `baseVersion`) | JWT | **yes** | yes | write | PG | same as create plus reversal |
-| 2 | DELETE | `/groups/:groupId/expenses/:expenseKey` | JWT | **yes** | yes | write | PG | tombstone revision, reversal, balances, changes, outbox, idem |
+| 2 | DELETE | `/groups/:groupId/expenses/:expenseKey?baseVersion=n` | JWT | **yes** | yes | write | PG | tombstone revision, reversal, balances, changes, outbox, idem |
 | 2 | GET | `/groups/:groupId/expenses?cursor&limit` (keyset) | JWT | no | yes | read | PG | none |
 | 2 | GET | `/groups/:groupId/expenses/:expenseKey` (head + history) | JWT | no | yes | read | PG | none |
-| 3 | GET | `/groups/:groupId/balances` | JWT | no | yes | read | PG balances (projection) | none |
+| 2 | GET | `/groups/:groupId/balances` | JWT | no | yes | read | PG balances (projection) | none |
 | 3 | GET | `/groups/:groupId/balances/simplified` | JWT | no | yes | read | PG balances | none (pure function) |
 | 4 | GET | `/groups/:groupId/feed?cursor&limit` | JWT | no | yes (PG first) | read | PG members, users; Mongo `activity_events` | none |
 | 4 | GET | `/groups/:groupId/expenses/:expenseKey/comments?cursor` | JWT | no | yes (PG first) | read | PG; Mongo `comments` | none |
@@ -56,3 +56,4 @@ Base path `/v1`. JSON everywhere. Minor-unit amounts are decimal strings. Every 
 - **`POST /invites/accept` is rate-limited on the `auth` tier** (invite-code guessing); codes are high-entropy, hashed, expiring and use-limited.
 - **404 vs 403.** Non-members get `404` on group routes to avoid leaking which group ids exist; role failures for members (non-owner doing owner things) get `403`.
 - **Phase 1 design updates.** `POST /auth/logout` revokes the session identified by the access token's `sid` claim (no body). `GET /groups` returns at most 100 groups (archived ones flagged). Other members' emails are never returned, only display names. Exact contracts: `design/phase-1-lld.md` section 3.
+- **Phase 2 design updates.** Plain balances move from Phase 3 to Phase 2. Delete needs `baseVersion`, so nobody deletes a version they have not seen. `Idempotency-Key` is a UUID and is enforced from Phase 2 (ADR-016). Archiving a group with open balances is refused. Exact contracts: `design/phase-2-lld.md` section 3.

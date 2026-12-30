@@ -18,3 +18,6 @@ Short, honest records: context, options, decision, consequences. A decision is c
 | [012](ADR-012-group-authorization.md) | Per-request PostgreSQL membership check, 404 for non-members, always-an-owner trigger | Accepted |
 | [013](ADR-013-hosted-database-hardening.md) | Hosted databases: always TLS, row level security with no policies on every table | Accepted |
 | [014](ADR-014-mobile-app-outside-workspaces.md) | The mobile app installs on its own, outside the npm workspaces | Accepted |
+| [015](ADR-015-split-engine-and-rounding.md) | One split engine, largest remainder, fair ties | Accepted |
+| [016](ADR-016-durable-idempotency.md) | Idempotency keys in PostgreSQL, from Phase 2 | Accepted |
+| [017](ADR-017-expense-order-and-chain-guards.md) | Stable expense order and guards for the revision chain | Accepted |

@@ -210,3 +210,11 @@ flowchart LR
 - **Capacity:** about 180k refreshes per day (about 20/s peak) and about 1.4M `refresh_tokens` rows with 7-day retention of used tokens.
 - **Known limitations stated up front:** no email verification or password reset; register reveals whether an email exists; a revoked session's access token works for up to 15 minutes.
 - Details: `phase-1-hld.md`.
+
+## 15. Phase 2 additions
+
+- **Writing money:** one transaction per expense holds the revision, payers, splits, ledger, balances, change row, outbox row and idempotency record. One lock per group, taken first.
+- **Two layers of proof:** a pure split engine tested with random input, and commit-time checks in the database, now including "the ledger matches its expense" (ADR-006, amended).
+- **Retry safety moves forward** from Phase 5 to Phase 2 (ADR-016). Section 9's rule stays: Redis may speed up a repeat, PostgreSQL decides.
+- **Trust boundary sharpened:** the phone sends what the user typed, never calculated shares.
+- Details: [`phase-2-hld.md`](phase-2-hld.md), [`phase-2-lld.md`](phase-2-lld.md).
