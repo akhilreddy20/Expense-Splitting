@@ -1,6 +1,7 @@
 import { EVENT_ROUTING, EVENT_TYPES } from '../events';
 import { ERROR_CODES, ERROR_STATUS } from '../errors';
 import { eventPayloadSchemas } from './events';
+import { singleLineText } from './text';
 import { registerRequestSchema, loginRequestSchema } from './auth';
 import {
   createGroupRequestSchema,
@@ -42,6 +43,26 @@ describe('shared request schemas', () => {
   it('applies invite defaults of 7 days and 20 uses', () => {
     expect(createInviteRequestSchema.parse({})).toEqual({ expiresInDays: 7, maxUses: 20 });
     expect(createInviteRequestSchema.safeParse({ maxUses: 101 }).success).toBe(false);
+  });
+});
+
+describe('singleLineText', () => {
+  it('accepts any language and emoji, rejects what the stores cannot hold', () => {
+    const s = singleLineText(20);
+    for (const ok of ['Akhil', 'नमस्ते', '日本', '👨‍👩‍👧', "O'Brien"])
+      expect(s.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      '',
+      '   ',
+      'a\u0000b',
+      'a\nb',
+      '\ud800',
+      'x\udc00',
+      'a\u0085b',
+      'x'.repeat(21),
+    ]) {
+      expect(s.safeParse(bad).success).toBe(false);
+    }
   });
 });
 

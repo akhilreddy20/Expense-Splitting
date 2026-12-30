@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { singleLineText } from './text';
 
 export const Uuid = z.string().uuid();
 export const Email = z.string().trim().toLowerCase().email().max(254);
 /** Length counts UTF-16 units; the server NFKC-normalizes before hashing. */
 export const Password = z.string().min(10).max(128);
-export const DisplayName = z.string().trim().min(1).max(80);
-export const DeviceLabel = z.string().trim().min(1).max(60).optional();
+export const DisplayName = singleLineText(80);
+export const DeviceLabel = singleLineText(60).optional();
 
 const IsoDateTime = z.string().datetime();
 
