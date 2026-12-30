@@ -75,9 +75,9 @@ One response shape for every non-2xx:
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `REFRESH_INVALID`, `REFRESH_REUSED` | missing/invalid/expired access token; bad login; unknown/expired/revoked refresh token; reuse detected |
 | 403 | `FORBIDDEN_ROLE` | member lacks the role (for example owner-only action) |
 | 404 | `NOT_FOUND`, `INVITE_INVALID` | missing resource **or** caller is not a group member (no existence leak) |
-| 409 | `EXPENSE_VERSION_CONFLICT`, `ALREADY_MEMBER`, `EMAIL_TAKEN`, `LAST_OWNER`, `MEMBER_HAS_BALANCE`, `GROUP_ARCHIVED`, `ILLEGAL_STATE_TRANSITION` | optimistic conflict or state conflict; may carry server state |
+| 409 | `EXPENSE_VERSION_CONFLICT`, `ALREADY_MEMBER`, `EMAIL_TAKEN`, `LAST_OWNER`, `MEMBER_HAS_BALANCE`, `GROUP_ARCHIVED`, `GROUP_HAS_BALANCES`, `EXPENSE_EXISTS`, `EXPENSE_DELETED`, `MEMBER_LEFT`, `ILLEGAL_STATE_TRANSITION` | optimistic conflict or state conflict; may carry server state |
 | 413 | `PAYLOAD_TOO_LARGE` | body limit |
-| 422 | `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD`, `UNBALANCED_SPLIT` | semantically invalid |
+| 422 | `IDEMPOTENCY_KEY_REUSED`, `UNBALANCED_SPLIT`, `PARTICIPANT_NOT_MEMBER` | semantically invalid |
 | 429 | `RATE_LIMITED` | with `Retry-After` |
 | 500 | `INTERNAL` | unexpected; logged with `requestId`; generic message |
 | 503 | `DEPENDENCY_UNAVAILABLE` | Mongo/Redis/PG unreachable for that endpoint |
@@ -126,9 +126,10 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 
 | Algorithm | Defined in | Complexity | Phase |
 |---|---|---|---|
-| Largest-remainder rounding | phase-2-lld | O(n log n) | 2 |
+| Largest-remainder rounding | phase-2-lld, ADR-015 | O(n log n) | 2 |
 | Lock ordering and write transaction script | phase-2-lld, ADR-005 | n/a | 2 |
-| Keyset pagination encoding | phase-2-lld | O(log n + page) | 2 |
+| Keyset pagination encoding | phase-2-lld, ADR-017 | O(log n + page) | 2 |
+| Money text parsing and formatting | phase-2-lld | O(n) | 2 |
 | Debt simplification (heap greedy) | phase-3-lld | O(n log n), at most n-1 transfers | 3 |
 | Balance reconciliation | phase-3-lld, ADR-003 | O(ledger rows in group) | 3 |
 | Outbox relay (`SKIP LOCKED`) | phase-4-lld, ADR-002 | O(batch) | 4 |
@@ -144,7 +145,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | Refresh-token family (live, rotated, revoked) | phase-1-lld | 1 |
 | Expense revision (create, edit, delete) | phase-2-lld, ADR-010 | 2 |
 | Outbox row (unpublished, published, purged) | phase-4-lld | 4 |
-| Idempotency request (new, in-progress, completed, mismatch) | phase-5-lld | 5 |
+| Idempotency key (claimed, answered, purged) | phase-2-lld, ADR-016 | 2; Redis fast path in 5 |
 | Mobile sync operation (pending, in-flight, failed, done) | phase-5-lld | 5 |
 | Settlement (created, pending, paid, recorded, failed) | phase-6-lld; DB guard already in migration `0000` | 6 |
 
@@ -167,6 +168,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | 1 (backend built) | Implemented; layering is enforced by ESLint `no-restricted-imports`. Differences from the design: phase-1-lld section 12. |
 | 1 (hardening) | ADR-013 and migration `0002`; connection loss, 503 mapping, text rules, IPv6 limits. Every new table must enable row level security. |
 | 1 (mobile) | App in `apps/mobile`, outside the workspaces (ADR-014). Differences from the design: phase-1-lld section 12. |
+| 2 (design proposed) | phase-2-hld and phase-2-lld; ADR-015 to ADR-017, amendment to ADR-006; error codes, algorithms and state machines above. |
 
 ## 10. Interview narrative (low level, system wide)
 
