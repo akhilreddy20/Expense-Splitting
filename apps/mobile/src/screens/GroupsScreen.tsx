@@ -34,9 +34,7 @@ export function GroupsScreen({ navigation }: AppScreen<'Groups'>) {
         renderItem={({ item }) => (
           <GroupRow
             group={item}
-            onPress={() =>
-              navigation.navigate('GroupDetail', { groupId: item.id, name: item.name })
-            }
+            onPress={() => navigation.navigate('Group', { groupId: item.id, name: item.name })}
           />
         )}
       />
