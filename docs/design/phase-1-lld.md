@@ -849,6 +849,17 @@ All tests run in CI against service containers; the coverage threshold on `packa
 | Repositories are hand-written SQL through `pg`; Drizzle is the schema mirror and the migrator | The locking statements (`FOR UPDATE`, guarded `UPDATE`) stay visible in review |
 | In-memory ceiling is 1200 requests per minute per IP | The design said only "generous" |
 
+**Hardening pass (after the backend merged).** A full review with remote databases in mind found these; each has a test that failed first or was reproduced on the running server.
+
+| Finding | Fix |
+|---|---|
+| The server closing an **idle** connection crashed the whole API process (`Pool` had no `error` listener). Hosted databases do this routinely | `createPool` listens, logs a warning and carries on. `withTransaction` also survives a connection lost mid-transaction and destroys it instead of returning it to the pool |
+| Remote PostgreSQL connections were not encrypted; tables were open to Supabase's Data API | ADR-013, migration `0002` |
+| An unreachable database gave 500, and could hang forever | 10 s connection timeout, then `503 DEPENDENCY_UNAVAILABLE` |
+| NUL, control characters and lone surrogates in names, broken percent-encoding and corrupt compressed bodies gave 500 | `singleLineText` in shared; request errors map to `400 VALIDATION_FAILED` |
+| Rate limits counted single IPv6 addresses, so one client could rotate through its own network and never be limited | `ipKey` counts the /56 network, for HTTP limits and failed logins |
+| `INCR` then `EXPIRE` for failed logins was not atomic; a crash in between meant a permanent lockout. `Retry-After` was wrong when the per-email limit hit | One `MULTI` with `SET ... EX NX`; the wait comes from the counter that is full |
+
 **Known behaviour to remember for mobile.** Within the grace window one lost-response retry is forgiven. Three or more *simultaneous* refreshes with the same token are treated as reuse and sign the session out (test #56 shows exactly two succeed). That is why the client's single-flight interceptor (section 9.4) is required, not an optimization.
 
 **Extra tests beyond section 10:** one user accepting the same invite twice at once; every membership writer blocks on the group lock before touching other rows (added after a mutation check showed that removing the lock went unnoticed); transaction runner retry limits; database failure during logout; token purge; production argon2 floor. Tests #60 to #65 belong to the mobile app and are not written yet.

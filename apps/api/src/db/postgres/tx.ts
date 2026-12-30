@@ -43,6 +43,12 @@ export function createTxRunner(pool: Pool, opts: TxOptions = {}): TxRunner {
   return async function run<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const client: PoolClient = await pool.connect();
+      // The pool stops listening while a client is checked out, so a dropped connection would crash the process.
+      let broken: Error | undefined;
+      const onError = (err: Error) => {
+        broken = err;
+      };
+      client.on('error', onError);
       try {
         await client.query('BEGIN');
         const result = await fn(new PgTx(client));
@@ -53,7 +59,9 @@ export function createTxRunner(pool: Pool, opts: TxOptions = {}): TxRunner {
           throw new Error('transaction was rolled back, not committed');
         return result;
       } catch (err) {
-        await client.query('ROLLBACK').catch(() => undefined);
+        await client.query('ROLLBACK').catch((e: Error) => {
+          broken ??= e;
+        });
         const code = (err as { code?: string }).code;
         if (code && RETRYABLE.has(code) && attempt < MAX_RETRIES) {
           opts.onRetry?.(code, attempt + 1);
@@ -62,7 +70,8 @@ export function createTxRunner(pool: Pool, opts: TxOptions = {}): TxRunner {
         }
         throw err;
       } finally {
-        client.release();
+        client.removeListener('error', onError);
+        client.release(broken); // a broken connection is destroyed, never handed to the next request
       }
     }
   };

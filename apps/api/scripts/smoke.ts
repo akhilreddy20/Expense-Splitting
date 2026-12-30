@@ -8,8 +8,9 @@
  */
 import { MongoClient } from 'mongodb';
 import { Redis } from 'ioredis';
-import { Pool } from 'pg';
-import { loadStoreConfig, loadDotEnvIfPresent } from '../src/config';
+import { loadStoreConfig, loadDotEnvIfPresent, type StoreConfig } from '../src/config';
+import { databaseLink } from '../src/db/postgres/connection';
+import { createPool } from '../src/db/postgres/pool';
 import { ensureMongoIndexes, COLLECTIONS } from '../src/db/mongo/collections';
 
 const EXPECTED_TABLES = [
@@ -40,8 +41,8 @@ function assert(cond: boolean, message: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAILED: ${message}`);
 }
 
-async function checkPostgres(url: string): Promise<void> {
-  const pool = new Pool({ connectionString: url, max: 1 });
+async function checkPostgres(config: StoreConfig): Promise<void> {
+  const pool = createPool(config, { max: 1 });
   const client = await pool.connect();
   try {
     const { rows } = await client.query<{ table_name: string }>(
@@ -50,6 +51,42 @@ async function checkPostgres(url: string): Promise<void> {
     const present = new Set(rows.map((r) => r.table_name));
     const missing = EXPECTED_TABLES.filter((t) => !present.has(t));
     assert(missing.length === 0, `missing tables (run npm run db:migrate): ${missing.join(', ')}`);
+
+    // 0001 was corrected before release. A database migrated with the first draft cannot purge used tokens.
+    const { rows: fk } = await client.query<{ ok: boolean }>(
+      `SELECT confdeltype = 'n' AS ok FROM pg_constraint
+       WHERE conname = 'refresh_tokens_parent_id_fkey' AND conrelid = 'public.refresh_tokens'::regclass`,
+    );
+    assert(
+      fk[0]?.ok === true,
+      'migration 0001 is an outdated draft: recreate this database, then run npm run db:migrate',
+    );
+
+    // Supabase publishes the public schema through its Data API. Nothing of ours may be readable there.
+    const { rows: open } = await client.query<{ relname: string }>(
+      `SELECT c.relname FROM pg_class c JOIN pg_roles r ON r.rolname IN ('anon', 'authenticated')
+       WHERE c.oid = ANY($1::regclass[]) AND (NOT c.relrowsecurity OR has_table_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,DELETE'))
+       GROUP BY c.relname`,
+      [EXPECTED_TABLES.map((t) => `public.${t}`)],
+    );
+    assert(
+      open.length === 0,
+      `tables exposed through the Supabase Data API (run npm run db:migrate): ${open.map((r) => r.relname).join(', ')}`,
+    );
+
+    // Ask the socket, not the server: behind a pooler the server only knows about the pooler's own link.
+    const link = databaseLink(config);
+    const socket = (client as unknown as { connection: { stream: { encrypted?: boolean } } })
+      .connection.stream;
+    assert(
+      link === 'local' || socket.encrypted === true,
+      'the connection to PostgreSQL is not encrypted',
+    );
+    if (link === 'unverified') {
+      console.log(
+        'postgres WARNING: encrypted, but the server is not verified. Set DATABASE_CA_CERT (see README).',
+      );
+    }
 
     // A real transaction: temp table, bigint beyond 2^53, aggregate, commit.
     await client.query('BEGIN');
@@ -70,7 +107,7 @@ async function checkPostgres(url: string): Promise<void> {
     );
     assert(BigInt(first.total) === 9007199254741000n, 'SUM(bigint) is exact');
     console.log(
-      `postgres ok (${EXPECTED_TABLES.length} tables, transaction committed, bigint exact)`,
+      `postgres ok (${EXPECTED_TABLES.length} tables, link ${link}, nothing exposed, transaction committed, bigint exact)`,
     );
   } finally {
     client.release();
@@ -116,7 +153,7 @@ async function checkRedis(url: string): Promise<void> {
 async function main(): Promise<void> {
   loadDotEnvIfPresent();
   const config = loadStoreConfig();
-  await checkPostgres(config.DATABASE_URL);
+  await checkPostgres(config);
   await checkMongo(config.MONGO_URL, config.MONGO_DB);
   await checkRedis(config.REDIS_URL);
   console.log('SMOKE PASSED');

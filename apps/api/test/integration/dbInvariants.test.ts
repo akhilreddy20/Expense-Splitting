@@ -52,8 +52,40 @@ describe('db invariants', () => {
   });
 });
 
+describe('Supabase Data API lock-down', () => {
+  it('every table in public has row level security on (a new table without it fails here)', async () => {
+    const q = await t.pool.query(
+      `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relrowsecurity`,
+    );
+    expect(q.rows).toEqual([]);
+  });
+
+  it('a role that is granted everything still sees and changes nothing', async () => {
+    await registerUser(t);
+    const c = await t.pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('CREATE ROLE sl_probe'); // rolled back below
+      await c.query('GRANT sl_probe TO CURRENT_USER');
+      await c.query('GRANT ALL ON ALL TABLES IN SCHEMA public TO sl_probe');
+      expect((await c.query('SELECT count(*)::int AS n FROM users')).rows[0].n).toBeGreaterThan(0);
+      await c.query('SET LOCAL ROLE sl_probe');
+      expect((await c.query('SELECT count(*)::int AS n FROM users')).rows[0].n).toBe(0);
+      expect((await c.query(`UPDATE users SET display_name = 'pwned'`)).rowCount).toBe(0);
+      await expect(
+        c.query(
+          `INSERT INTO users (email, password_hash, display_name) VALUES ('evil@x.com', 'h', 'E')`,
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  });
+});
+
 describe('migrations', () => {
-  it('0000 and 0001 apply to an empty database; columns and named indexes match schema.ts', async () => {
+  it('all migrations apply to an empty database; columns and named indexes match schema.ts', async () => {
     // globalSetup applied both to a fresh database; here we compare the result with the Drizzle mirror
     const tables = (Object.values(schema) as unknown[]).filter((x): x is PgTable => is(x, PgTable));
     expect(tables.length).toBe(21);

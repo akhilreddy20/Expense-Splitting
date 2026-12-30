@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MEMBER_ROLES } from '../enums';
 import { DisplayName, Uuid } from './auth';
+import { singleLineText } from './text';
 
 /** All have two minor-unit digits, so the Phase 0 money rules apply unchanged (decision D7). */
 export const SUPPORTED_CURRENCIES = [
@@ -15,7 +16,7 @@ export const SUPPORTED_CURRENCIES = [
 ] as const;
 export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 
-export const GroupName = z.string().trim().min(1).max(100);
+export const GroupName = singleLineText(100);
 export const Currency = z.enum(SUPPORTED_CURRENCIES);
 export const RoleSchema = z.enum(MEMBER_ROLES);
 const IsoDateTime = z.string().datetime();

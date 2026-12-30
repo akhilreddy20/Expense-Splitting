@@ -12,3 +12,6 @@ apps/mobile/android/app/build/
 apps/mobile/android/.gradle/
 apps/mobile/ios/Pods/
 apps/mobile/android/app/google-services.json
+
+# Provider CA certificates (each developer downloads their own)
+certs/

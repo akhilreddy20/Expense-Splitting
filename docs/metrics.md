@@ -10,7 +10,7 @@ Rule: nothing goes on a resume unless it is recorded here with how it was measur
 | Database-enforced invariants exercised adversarially | 24 cases (16 from Phase 0, 8 from migration 0001) | `apps/api/scripts/invariants.sql` against PostgreSQL 16 | 0-1 |
 | Per-group writer serialization | second writer blocked about 2.0 s until first committed, then got seq 2 | two concurrent `psql` sessions, `UPDATE group_sequences ... RETURNING` | 0 |
 | Unit/property tests | 4 passing (money wire format, 1 property test) | `npm test` | 0 |
-| API tests (Phase 1) | 93 passing in 12 files, against real PostgreSQL 16 and Redis | `npm test -w apps/api` | 1 |
+| API tests (Phase 1) | 112 passing in 14 files, against real PostgreSQL 16 and Redis | `npm test -w apps/api` | 1 |
 | Invite race | 20 parallel accepts of a 5-use invite: exactly 5 joined, `use_count` 5, 0 deadlock retries | `concurrency.test.ts` | 1 |
 | Owner race | 50 rounds of two owners demoting each other: never ownerless | `concurrency.test.ts` | 1 |
 
