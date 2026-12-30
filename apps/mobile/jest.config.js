@@ -6,6 +6,6 @@ module.exports = {
   moduleNameMapper: { '^@splitledger/shared$': '<rootDir>/../../packages/shared/src' },
   modulePaths: ['<rootDir>/node_modules'],
   transformIgnorePatterns: [
-    'node_modules/(?!(@react-native|react-native|@react-navigation|react-native-[^/]+|standard-navigation)/)',
+    'node_modules/(?!(@react-native|@react-native-community|react-native|@react-navigation|react-native-[^/]+|standard-navigation)/)',
   ],
 };
