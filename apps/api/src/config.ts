@@ -4,7 +4,7 @@ import { databaseLink } from './db/postgres/connection';
 /** Validated environment. Fail fast at boot rather than at first use. Extended per phase. */
 const storeSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  DATABASE_URL: z.string().url(),
+  DATABASE_URL: z.url(),
   /** CA certificate file for a remote PostgreSQL. Relative paths start at the repository root. */
   DATABASE_CA_CERT: z
     .string()
@@ -12,7 +12,7 @@ const storeSchema = z.object({
     .transform((v) => v?.trim() || undefined),
   MONGO_URL: z.string().min(1),
   MONGO_DB: z.string().min(1).default('splitledger'),
-  REDIS_URL: z.string().url(),
+  REDIS_URL: z.url(),
 });
 
 const envSchema = storeSchema.extend({

@@ -8,11 +8,9 @@ export interface Schemas {
   body?: ZodType;
 }
 
-function fieldErrors(
-  issues: { path: (string | number)[]; message: string }[],
-): Record<string, unknown> {
+function fieldErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, unknown> {
   const fields: Record<string, string> = {};
-  for (const i of issues) fields[i.path.join('.') || '(root)'] ??= i.message;
+  for (const i of issues) fields[i.path.map(String).join('.') || '(root)'] ??= i.message;
   return { fields };
 }
 

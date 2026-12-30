@@ -58,16 +58,16 @@ export const EVENT_ROUTING: Record<
 
 export const eventEnvelopeSchema = z.object({
   /** outbox.id: BullMQ job id, Mongo eventId. The idempotency key of every consumer. */
-  eventId: z.string().uuid(),
+  eventId: z.uuid(),
   type: z.enum(EVENT_TYPES),
   schemaVersion: z.number().int().positive(),
-  groupId: z.string().uuid().nullable(),
-  actorId: z.string().uuid().nullable(),
+  groupId: z.uuid().nullable(),
+  actorId: z.uuid().nullable(),
   aggregateType: z.string().min(1),
-  aggregateId: z.string().uuid(),
+  aggregateId: z.uuid(),
   /** When the business change committed (outbox.created_at), not when the event was projected. */
   occurredAt: z.coerce.date(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   /** Correlation data propagated from the request: requestId, ip, userAgent. */
   meta: z
     .object({

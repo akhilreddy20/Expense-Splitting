@@ -19,7 +19,7 @@ export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 export const GroupName = singleLineText(100);
 export const Currency = z.enum(SUPPORTED_CURRENCIES);
 export const RoleSchema = z.enum(MEMBER_ROLES);
-const IsoDateTime = z.string().datetime();
+const IsoDateTime = z.iso.datetime();
 
 export const createGroupRequestSchema = z.object({ name: GroupName, currency: Currency }).strict();
 export type CreateGroupRequest = z.infer<typeof createGroupRequestSchema>;

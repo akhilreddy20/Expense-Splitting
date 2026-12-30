@@ -271,7 +271,7 @@ Shared Zod shapes:
 
 ```ts
 const Email = z.string().trim().toLowerCase().email().max(254);
-const Password = z.string().min(10).max(128);              // length in UTF-16 units; NFKC-normalized before hashing
+const Password = z.string().min(10).max(128);              // length in code points; NFKC-normalized before hashing
 const DisplayName = z.string().trim().min(1).max(80);
 const DeviceLabel = z.string().trim().min(1).max(60).optional();
 const Uuid = z.string().uuid();
@@ -859,6 +859,8 @@ All tests run in CI against service containers; the coverage threshold on `packa
 | NUL, control characters and lone surrogates in names, broken percent-encoding and corrupt compressed bodies gave 500 | `singleLineText` in shared; request errors map to `400 VALIDATION_FAILED` |
 | Rate limits counted single IPv6 addresses, so one client could rotate through its own network and never be limited | `ipKey` counts the /56 network, for HTTP limits and failed logins |
 | `INCR` then `EXPIRE` for failed logins was not atomic; a crash in between meant a permanent lockout. `Retry-After` was wrong when the per-email limit hit | One `MULTI` with `SET ... EX NX`; the wait comes from the counter that is full |
+
+**zod 4 upgrade.** 118 inputs were run through the shared schemas with zod 3 and zod 4 and compared. Three behaviours changed, all accepted: string limits count code points instead of UTF-16 units (the same way PostgreSQL's `char_length` checks count), UUIDs must have a valid version and variant (ours come from `gen_random_uuid()`), and timestamps must include seconds (ours come from `toISOString()`).
 
 **Known behaviour to remember for mobile.** Within the grace window one lost-response retry is forgiven. Three or more *simultaneous* refreshes with the same token are treated as reuse and sign the session out (test #56 shows exactly two succeed). That is why the client's single-flight interceptor (section 9.4) is required, not an optimization.
 

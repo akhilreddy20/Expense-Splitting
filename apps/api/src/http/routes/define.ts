@@ -1,5 +1,5 @@
 import type { MemberRole } from '@splitledger/shared';
-import type { ZodType, ZodTypeDef } from 'zod';
+import type { ZodType } from 'zod';
 import type { AuthContext, Membership } from '../context';
 import type { RateTier } from '../middleware/rateLimit';
 import type { RequestContext } from '../../services/AuthService';
@@ -26,9 +26,9 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown> {
   rateTier: RateTier;
   group?: { roles?: MemberRole[]; allowArchived?: boolean };
   schemas: {
-    params?: ZodType<P, ZodTypeDef, unknown>;
-    query?: ZodType<Q, ZodTypeDef, unknown>;
-    body?: ZodType<B, ZodTypeDef, unknown>;
+    params?: ZodType<P>;
+    query?: ZodType<Q>;
+    body?: ZodType<B>;
   };
   handler: (a: HandlerArgs<P, Q, B>) => Promise<Result>;
 }
