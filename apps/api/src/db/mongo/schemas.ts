@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { EVENT_TYPES } from '@splitledger/shared';
 
-const uuid = z.string().uuid();
+const uuid = z.uuid();
 
 /** Written ONLY by the activity projector (outbox consumer), never from a request path. */
 export const activityEventDocSchema = z.object({
@@ -16,7 +16,7 @@ export const activityEventDocSchema = z.object({
   actorId: uuid.nullable(),
   type: z.enum(EVENT_TYPES),
   /** Snapshot of what the user saw when it happened (flexible per type; validated per type in Phase 4). */
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   schemaVersion: z.number().int().positive(),
   /** Business time = outbox.created_at. The feed sorts by this. */
   createdAt: z.date(),
@@ -52,8 +52,8 @@ export const auditLogDocSchema = z.object({
   requestId: z.string().nullable(),
   /** Redacted before/after summary. NEVER contains passwords, tokens or token hashes. */
   summary: z.object({
-    before: z.record(z.unknown()).optional(),
-    after: z.record(z.unknown()).optional(),
+    before: z.record(z.string(), z.unknown()).optional(),
+    after: z.record(z.string(), z.unknown()).optional(),
   }),
   /** BSON Date (required for TTL). */
   createdAt: z.date(),

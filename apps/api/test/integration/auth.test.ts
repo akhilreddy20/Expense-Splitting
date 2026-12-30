@@ -56,6 +56,13 @@ describe('POST /auth/register', () => {
     }
   });
 
+  it('the longest allowed display name fits the database limit, emoji included', async () => {
+    const displayName = '🔥'.repeat(80);
+    const u = await registerUser(t, { displayName });
+    const row = await t.pool.query('SELECT display_name FROM users WHERE id = $1', [u.id]);
+    expect(row.rows[0].display_name).toBe(displayName);
+  });
+
   it('Foo@x.com then foo@x.com gives 409 EMAIL_TAKEN', async () => {
     const local = `Foo-${randomUUID()}`;
     await registerUser(t, { email: `${local}@x.com` });

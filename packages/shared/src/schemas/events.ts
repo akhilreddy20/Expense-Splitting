@@ -5,7 +5,7 @@ import { MEMBER_ROLES } from '../enums';
  * Payload schemas for the Phase 1 event types (docs/design/phase-1-lld.md section 2.3).
  * Payloads never contain tokens, invite codes, hashes or passwords.
  */
-const Uuid = z.string().uuid();
+const Uuid = z.uuid();
 const Role = z.enum(MEMBER_ROLES);
 
 export const eventPayloadSchemas = {
@@ -30,7 +30,7 @@ export const eventPayloadSchemas = {
   'invite.created': z.object({
     groupId: Uuid,
     inviteId: Uuid,
-    expiresAt: z.string().datetime(),
+    expiresAt: z.iso.datetime(),
     maxUses: z.number().int().nullable(),
   }),
   'invite.revoked': z.object({ groupId: Uuid, inviteId: Uuid }),

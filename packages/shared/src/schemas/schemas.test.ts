@@ -2,7 +2,7 @@ import { EVENT_ROUTING, EVENT_TYPES } from '../events';
 import { ERROR_CODES, ERROR_STATUS } from '../errors';
 import { eventPayloadSchemas } from './events';
 import { singleLineText } from './text';
-import { registerRequestSchema, loginRequestSchema } from './auth';
+import { Email, registerRequestSchema, loginRequestSchema } from './auth';
 import {
   createGroupRequestSchema,
   createInviteRequestSchema,
@@ -63,6 +63,26 @@ describe('singleLineText', () => {
     ]) {
       expect(s.safeParse(bad).success).toBe(false);
     }
+  });
+});
+
+describe('zod 4 behaviour we rely on', () => {
+  it('counts code points, like char_length in PostgreSQL: one emoji is one character', () => {
+    const user = { email: 'a@b.co', displayName: 'A' };
+    expect(registerRequestSchema.safeParse({ ...user, password: '🔥'.repeat(9) }).success).toBe(
+      false,
+    );
+    expect(registerRequestSchema.safeParse({ ...user, password: '🔥'.repeat(10) }).success).toBe(
+      true,
+    );
+    expect(singleLineText(80).safeParse('🔥'.repeat(80)).success).toBe(true);
+    expect(singleLineText(80).safeParse('🔥'.repeat(81)).success).toBe(false);
+  });
+
+  it('normalizes the email before validating it', () => {
+    expect(Email.parse('  A.B+tag@Example.CO ')).toBe('a.b+tag@example.co');
+    for (const bad of ['a@b', 'a..b@c.co', 'a b@c.co', ''])
+      expect(Email.safeParse(bad).success).toBe(false);
   });
 });
 

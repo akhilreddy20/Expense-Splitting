@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { singleLineText } from './text';
 
-export const Uuid = z.string().uuid();
-export const Email = z.string().trim().toLowerCase().email().max(254);
-/** Length counts UTF-16 units; the server NFKC-normalizes before hashing. */
+export const Uuid = z.uuid();
+export const Email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+/** Length counts Unicode code points (an emoji is one); the server NFKC-normalizes before hashing. */
 export const Password = z.string().min(10).max(128);
 export const DisplayName = singleLineText(80);
 export const DeviceLabel = singleLineText(60).optional();
 
-const IsoDateTime = z.string().datetime();
+const IsoDateTime = z.iso.datetime();
 
 export const registerRequestSchema = z
   .object({ email: Email, password: Password, displayName: DisplayName, deviceLabel: DeviceLabel })
