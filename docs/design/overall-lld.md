@@ -165,6 +165,7 @@ Naming rule for the test plan (each phase LLD): `design claim -> test name`, one
 | 0 | Created. Module map, dependency rules, error model, config, logging, migrations, testing strategy, empty catalogs. |
 | 1 (design approved) | Added section 11: Phase 1 error codes, middleware order, lock hierarchy, catalog entries, new dependency rules. |
 | 1 (backend built) | Implemented; layering is enforced by ESLint `no-restricted-imports`. Differences from the design: phase-1-lld section 12. |
+| 1 (hardening) | ADR-013 and migration `0002`; connection loss, 503 mapping, text rules, IPv6 limits. Every new table must enable row level security. |
 
 ## 10. Interview narrative (low level, system wide)
 

@@ -16,7 +16,7 @@ A Splitwise-style expense-sharing app built as an SDE-2 portfolio project: React
 ## Run locally (Windows PowerShell + Docker Desktop)
 
 ```powershell
-# 1. Install dependencies (Node 20.12+; Node 22 recommended)
+# 1. Install dependencies (Node 20.19+; Node 22 recommended)
 npm install
 
 # 2. Create your env file
@@ -42,6 +42,17 @@ npm run lint
 npm run typecheck
 npm test
 ```
+
+### Hosted databases (Supabase, MongoDB Atlas)
+
+Docker is the default. To use hosted databases for development, change `DATABASE_URL` and `MONGO_URL` in `.env`, then:
+
+1. **Supabase:** open Database Settings, SSL Configuration, download the certificate, save it as `certs/supabase.crt` and set `DATABASE_CA_CERT=certs/supabase.crt`. Remote connections are always encrypted; the certificate also proves the server is really Supabase. `NODE_ENV=production` refuses to start without it.
+2. **Supabase:** run `npm run db:migrate`. Migration `0002` closes every table to Supabase's public Data API. Connect as the role that ran the migrations (`postgres`), because row level security hides all rows from other roles.
+3. **Atlas:** add your current IP address under Network Access. A blocked IP shows up as `tlsv1 alert internal error`.
+4. Run `npm run smoke`. It fails if a table is exposed or the PostgreSQL connection is not encrypted.
+
+`npm run db:reset` only touches the Docker databases. `npm test` always uses the Docker PostgreSQL and Redis, and refuses a database whose name does not end in `_test`.
 
 Stop everything with `npm run db:down`; wipe volumes and start clean with `npm run db:reset`.
 

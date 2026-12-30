@@ -15,6 +15,8 @@ Conventions used everywhere:
 
 ## 1. PostgreSQL
 
+Every table has row level security enabled with no policies (migration 0002, ADR-013): only the owning role, which the API connects as, can read or write. A migration that adds a table must enable it too.
+
 ### 1.1 Entity-relationship diagram
 
 ```mermaid
