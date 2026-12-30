@@ -1,6 +1,6 @@
 # SplitLedger: overall HLD (living document)
 
-Updated every phase. Current version: **Phase 1 backend** (mobile app pending). Companion documents: [`../architecture.md`](../architecture.md) (component diagram, all six flow sequence diagrams, 15 hardest questions), [`../schema.md`](../schema.md), [`../adr/`](../adr/), [`../api-surface.md`](../api-surface.md), [`overall-lld.md`](overall-lld.md).
+Updated every phase. Current version: **Phase 1** (backend and mobile app). Companion documents: [`../architecture.md`](../architecture.md) (component diagram, all six flow sequence diagrams, 15 hardest questions), [`../schema.md`](../schema.md), [`../adr/`](../adr/), [`../api-surface.md`](../api-surface.md), [`overall-lld.md`](overall-lld.md).
 
 ## 1. Purpose and scope
 

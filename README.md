@@ -2,7 +2,7 @@
 
 A Splitwise-style expense-sharing app built as an SDE-2 portfolio project: React Native + TypeScript, Node/Express, **PostgreSQL** (money, ledger, outbox), **MongoDB** (activity feed, comments, audit logs), Redis (rate limits, queues), Razorpay, FCM.
 
-**Status: Phase 1 backend (auth, groups, members, invites). The mobile app is next.** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
+**Status: Phase 1 (auth, groups, members, invites): API and Android app.** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
 
 | Document                                                   | What it is                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ Each `CASE` line states whether it should succeed or error.
 
 ```
 apps/api/          Express API, workers, db/postgres, db/mongo, scripts
-apps/mobile/       React Native app (generated in Phase 1, not here yet)
+apps/mobile/       React Native app, installs on its own: see apps/mobile/README.md
 packages/shared/   Zod schemas, types, money utils, (later) split + simplify pure functions
 docs/              architecture, design (HLD/LLD per phase), schema, ADRs, perf, metrics
 ```
