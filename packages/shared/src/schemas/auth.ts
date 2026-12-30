@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { singleLineText } from './text';
 
-export const Uuid = z.uuid();
+/** Lower case, as PostgreSQL returns it: otherwise one person written in two ways would pass as two people. */
+export const Uuid = z.uuid().toLowerCase();
 export const Email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 /** Length counts Unicode code points (an emoji is one); the server NFKC-normalizes before hashing. */
 export const Password = z.string().min(10).max(128);

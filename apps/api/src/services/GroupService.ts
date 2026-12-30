@@ -1,6 +1,7 @@
 import type { CreateGroupRequest, EventMeta, GroupDto } from '@splitledger/shared';
-import type { TxRunner } from '../db/postgres/tx';
+import type { Tx, TxRunner } from '../db/postgres/tx';
 import { AppError } from '../lib/errors';
+import type { BalanceRepository } from '../repositories/BalanceRepository';
 import type { GroupRepository } from '../repositories/GroupRepository';
 import type { GroupSequenceRepository } from '../repositories/GroupSequenceRepository';
 import type { MemberRepository } from '../repositories/MemberRepository';
@@ -10,9 +11,12 @@ import { toGroupDto } from './dto';
 export class GroupService {
   constructor(
     private readonly runTx: TxRunner,
+    /** For single reads: one round trip instead of three (no BEGIN and COMMIT). */
+    private readonly db: Tx,
     private readonly groups: GroupRepository,
     private readonly members: MemberRepository,
     private readonly seqs: GroupSequenceRepository,
+    private readonly balances: BalanceRepository,
     private readonly outbox: OutboxRepository,
   ) {}
 
@@ -57,12 +61,12 @@ export class GroupService {
   }
 
   async list(userId: string): Promise<GroupDto[]> {
-    const rows = await this.runTx((tx) => this.groups.listForUser(tx, userId));
+    const rows = await this.groups.listForUser(this.db, userId);
     return rows.map(toGroupDto);
   }
 
   async get(groupId: string, userId: string): Promise<GroupDto> {
-    const row = await this.runTx((tx) => this.groups.getForMember(tx, groupId, userId));
+    const row = await this.groups.getForMember(this.db, groupId, userId);
     if (!row) throw new AppError('NOT_FOUND', 'Group not found.');
     return toGroupDto(row);
   }
@@ -78,10 +82,19 @@ export class GroupService {
     });
   }
 
-  /** Takes the group lock first, so archive waits for any in-flight group writer. Idempotent. */
+  /**
+   * Takes the group lock first, so archive waits for any in-flight group writer. Idempotent.
+   * Refused while anyone owes anything: an archived group accepts no writes, so nobody could settle or leave (D6).
+   */
   async archive(groupId: string, userId: string, meta: EventMeta): Promise<void> {
     await this.runTx(async (tx) => {
       await this.seqs.lock(tx, groupId);
+      if (await this.balances.anyOpen(tx, groupId)) {
+        throw new AppError(
+          'GROUP_HAS_BALANCES',
+          'Settle all balances before archiving this group.',
+        );
+      }
       if (await this.groups.archive(tx, groupId)) {
         await this.outbox.append(tx, {
           type: 'group.archived',

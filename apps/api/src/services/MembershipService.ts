@@ -1,7 +1,7 @@
 import type { EventMeta, MemberDto, MemberRole } from '@splitledger/shared';
 import type { Tx, TxRunner } from '../db/postgres/tx';
 import { AppError } from '../lib/errors';
-import type { BalanceReadRepository } from '../repositories/BalanceReadRepository';
+import type { BalanceRepository } from '../repositories/BalanceRepository';
 import type { GroupRepository } from '../repositories/GroupRepository';
 import type { GroupSequenceRepository } from '../repositories/GroupSequenceRepository';
 import type { MemberRepository } from '../repositories/MemberRepository';
@@ -11,15 +11,17 @@ import { toMemberDto } from './dto';
 export class MembershipService {
   constructor(
     private readonly runTx: TxRunner,
+    /** For single reads: one round trip instead of three (no BEGIN and COMMIT). */
+    private readonly db: Tx,
     private readonly groups: GroupRepository,
     private readonly members: MemberRepository,
     private readonly seqs: GroupSequenceRepository,
-    private readonly balances: BalanceReadRepository,
+    private readonly balances: BalanceRepository,
     private readonly outbox: OutboxRepository,
   ) {}
 
   async list(groupId: string): Promise<MemberDto[]> {
-    const rows = await this.runTx((tx) => this.members.listActive(tx, groupId));
+    const rows = await this.members.listActive(this.db, groupId);
     return rows.map(toMemberDto);
   }
 

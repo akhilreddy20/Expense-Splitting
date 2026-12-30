@@ -112,7 +112,7 @@ All configuration via environment variables, parsed once by `loadConfig()` in `s
 | Concurrency | Jest, N parallel connections | exact totals and no deadlock (SQLSTATE `40P01`) under parallel writes to one group |
 | HTTP | Supertest against the app + real PG | status codes, error shape, validation, auth, **non-member denied on every group route** |
 | Workers | Jest + real PG + `mongodb-memory-server` + BullMQ on Redis | duplicate delivery gives one document, crash/restart safety, DLQ behavior |
-| Database invariants | SQL script now (`invariants.sql`), Jest from Phase 2 | the triggers and constraints in `schema.md` 1.3 |
+| Database invariants | `invariants.sql` by hand with psql, and the same file in Jest | the triggers and constraints in `schema.md` 1.3 |
 | Mobile | Jest + React Native Testing Library; manual device checks | sync engine state machine, optimistic UI, interceptor single-flight refresh |
 | CI | GitHub Actions | format, lint, typecheck, test, migrate, smoke on every PR |
 

@@ -2,13 +2,16 @@ import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type { Pool } from 'pg';
 import type { Config } from './config';
-import { createTxRunner, type TxRunner } from './db/postgres/tx';
+import { createTxRunner, poolTx, type TxRunner } from './db/postgres/tx';
 import type { HealthProbes } from './http/routes/health';
 import { systemClock, type Clock } from './lib/clock';
-import { BalanceReadRepository } from './repositories/BalanceReadRepository';
+import { BalanceRepository } from './repositories/BalanceRepository';
+import { ExpenseRepository } from './repositories/ExpenseRepository';
 import { GroupRepository } from './repositories/GroupRepository';
 import { GroupSequenceRepository } from './repositories/GroupSequenceRepository';
+import { IdempotencyRepository } from './repositories/IdempotencyRepository';
 import { InviteRepository } from './repositories/InviteRepository';
+import { LedgerRepository } from './repositories/LedgerRepository';
 import { MemberRepository } from './repositories/MemberRepository';
 import { OutboxRepository } from './repositories/OutboxRepository';
 import {
@@ -17,6 +20,8 @@ import {
 } from './repositories/RefreshTokenRepository';
 import { UserRepository } from './repositories/UserRepository';
 import { AuthService } from './services/AuthService';
+import { ExpenseQueryService } from './services/ExpenseQueryService';
+import { ExpenseService } from './services/ExpenseService';
 import { GroupService } from './services/GroupService';
 import { InviteService } from './services/InviteService';
 import { LoginThrottle } from './services/LoginThrottle';
@@ -48,6 +53,8 @@ export interface Container {
   groups: GroupService;
   members: MembershipService;
   invites: InviteService;
+  expenses: ExpenseService;
+  expenseQueries: ExpenseQueryService;
   memberRepo: MemberRepository;
 }
 
@@ -60,13 +67,16 @@ export function buildContainer(i: ContainerInput): Container {
       logger.warn({ code, attempt }, 'transaction retried: lock hierarchy violation?'),
   });
 
+  const db = poolTx(i.pool);
+
   const users = new UserRepository();
   const refreshRepo = i.refreshRepo ?? new RefreshTokenRepository();
   const groupRepo = new GroupRepository();
   const memberRepo = new MemberRepository();
   const inviteRepo = new InviteRepository();
   const seqs = new GroupSequenceRepository();
-  const balances = new BalanceReadRepository();
+  const balances = new BalanceRepository();
+  const expenseRepo = new ExpenseRepository();
   const outbox = i.outbox ?? new OutboxRepository();
 
   const passwords = new PasswordService({
@@ -98,13 +108,14 @@ export function buildContainer(i: ContainerInput): Container {
     probes: i.probes,
     runTx,
     tokens,
-    auth: new AuthService(runTx, users, passwords, tokens, outbox, throttle, (msg, data) =>
+    auth: new AuthService(runTx, db, users, passwords, tokens, outbox, throttle, (msg, data) =>
       logger.warn(data, msg),
     ),
-    groups: new GroupService(runTx, groupRepo, memberRepo, seqs, outbox),
-    members: new MembershipService(runTx, groupRepo, memberRepo, seqs, balances, outbox),
+    groups: new GroupService(runTx, db, groupRepo, memberRepo, seqs, balances, outbox),
+    members: new MembershipService(runTx, db, groupRepo, memberRepo, seqs, balances, outbox),
     invites: new InviteService(
       runTx,
+      db,
       c.INVITE_CODE_PEPPER,
       clock,
       inviteRepo,
@@ -113,6 +124,18 @@ export function buildContainer(i: ContainerInput): Container {
       seqs,
       outbox,
     ),
+    expenses: new ExpenseService(
+      runTx,
+      clock,
+      new IdempotencyRepository(),
+      expenseRepo,
+      new LedgerRepository(),
+      balances,
+      seqs,
+      outbox,
+      logger,
+    ),
+    expenseQueries: new ExpenseQueryService(db, expenseRepo, balances),
     memberRepo,
   };
 }

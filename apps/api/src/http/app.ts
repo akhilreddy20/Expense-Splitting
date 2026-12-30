@@ -7,11 +7,13 @@ import { AppError } from '../lib/errors';
 import { authenticate } from './middleware/authenticate';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { createLimiters } from './middleware/rateLimit';
+import { idempotencyKey } from './middleware/idempotencyKey';
 import { requestId } from './middleware/requestId';
 import { requireGroupMember } from './middleware/requireGroupMember';
 import { validate } from './middleware/validate';
 import { authRoutes } from './routes/auth';
 import type { RouteDef } from './routes/define';
+import { expenseRoutes } from './routes/expenses';
 import { groupRoutes } from './routes/groups';
 import { healthz, readyz } from './routes/health';
 
@@ -72,6 +74,7 @@ export function createApp(c: Container): BuiltApp {
   const routes: RouteDef[] = [
     ...authRoutes(c.auth),
     ...groupRoutes({ groups: c.groups, members: c.members, invites: c.invites }),
+    ...expenseRoutes({ expenses: c.expenses, queries: c.expenseQueries }),
   ];
 
   const v1 = express.Router();
@@ -80,6 +83,7 @@ export function createApp(c: Container): BuiltApp {
     if (r.auth === 'jwt') chain.push(authenticate(c.tokens), limiters.user(r.rateTier));
     chain.push(validate(r.schemas));
     if (r.group) chain.push(requireGroupMember(c.pool, c.memberRepo, r.group));
+    if (r.idempotent) chain.push(idempotencyKey(`/v1${r.path}`));
     chain.push(async (req, res, next) => {
       try {
         const result = await r.handler({
@@ -88,12 +92,14 @@ export function createApp(c: Container): BuiltApp {
           body: req.body,
           auth: req.auth!,
           membership: req.membership,
+          idempotency: req.idempotency,
           req: {
             requestId: req.id,
             ip: req.ip ?? 'unknown',
             userAgent: req.header('user-agent') ?? null,
           },
         });
+        if (result.headers) res.set(result.headers);
         if (result.body === undefined) res.status(result.status).end();
         else res.status(result.status).json(result.body);
       } catch (err) {
