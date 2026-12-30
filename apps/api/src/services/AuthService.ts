@@ -1,5 +1,5 @@
 import type { AuthResponse, EventMeta, UserDto } from '@splitledger/shared';
-import type { TxRunner } from '../db/postgres/tx';
+import type { Tx, TxRunner } from '../db/postgres/tx';
 import { sha256 } from '../lib/crypto';
 import { AppError } from '../lib/errors';
 import type { OutboxRepository } from '../repositories/OutboxRepository';
@@ -24,6 +24,8 @@ const toDto = (u: UserRow): UserDto => ({ id: u.id, email: u.email, displayName:
 export class AuthService {
   constructor(
     private readonly runTx: TxRunner,
+    /** For single reads: one round trip instead of three (no BEGIN and COMMIT). */
+    private readonly db: Tx,
     private readonly users: UserRepository,
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
@@ -82,7 +84,7 @@ export class AuthService {
   ): Promise<AuthResponse> {
     await this.throttle.assertAllowed(input.email, ctx.ip);
 
-    const found = await this.runTx((tx) => this.users.findByEmail(tx, input.email));
+    const found = await this.users.findByEmail(this.db, input.email);
     const invalid = new AppError('INVALID_CREDENTIALS', 'Email or password is incorrect.');
     if (!found || found.disabledAt) {
       await this.passwords.burn(input.password);
@@ -126,7 +128,7 @@ export class AuthService {
         'This session was signed out for your security. Sign in again.',
       );
     }
-    const user = await this.runTx((tx) => this.users.findById(tx, outcome.userId));
+    const user = await this.users.findById(this.db, outcome.userId);
     if (!user) throw new AppError('REFRESH_INVALID', 'Session expired. Sign in again.');
     return this.respond(user, outcome.session);
   }
@@ -151,7 +153,7 @@ export class AuthService {
   }
 
   async me(userId: string): Promise<UserDto> {
-    const user = await this.runTx((tx) => this.users.findById(tx, userId));
+    const user = await this.users.findById(this.db, userId);
     if (!user || user.disabledAt) throw new AppError('UNAUTHENTICATED', 'Invalid access token.');
     return toDto(user);
   }

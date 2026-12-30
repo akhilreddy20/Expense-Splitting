@@ -3,10 +3,12 @@ import type { ZodType } from 'zod';
 import type { AuthContext, Membership } from '../context';
 import type { RateTier } from '../middleware/rateLimit';
 import type { RequestContext } from '../../services/AuthService';
+import type { WriteContext } from '../../services/ExpenseService';
 
 export interface Result {
   status: number;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 export interface HandlerArgs<P, Q, B> {
@@ -15,15 +17,19 @@ export interface HandlerArgs<P, Q, B> {
   body: B;
   auth: AuthContext;
   membership: Membership | undefined;
+  /** Set on routes that declare `idempotent`. */
+  idempotency: WriteContext['idempotency'] | undefined;
   req: RequestContext;
 }
 
 /** One typed table entry per endpoint, so validation, typing, limits and authorization cannot drift apart. */
 export interface RouteDef<P = unknown, Q = unknown, B = unknown> {
-  method: 'get' | 'post' | 'patch' | 'delete';
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   path: string;
   auth: 'none' | 'jwt';
   rateTier: RateTier;
+  /** Requires an `Idempotency-Key` header, so repeating the request is safe (ADR-016). */
+  idempotent?: boolean;
   group?: { roles?: MemberRole[]; allowArchived?: boolean };
   schemas: {
     params?: ZodType<P>;

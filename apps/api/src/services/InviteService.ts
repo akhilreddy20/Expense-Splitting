@@ -1,5 +1,5 @@
 import type { CreateInviteResponse, EventMeta, GroupDto } from '@splitledger/shared';
-import type { TxRunner } from '../db/postgres/tx';
+import type { Tx, TxRunner } from '../db/postgres/tx';
 import { AppError } from '../lib/errors';
 import type { Clock } from '../lib/clock';
 import {
@@ -20,6 +20,8 @@ const DAY_MS = 86_400_000;
 export class InviteService {
   constructor(
     private readonly runTx: TxRunner,
+    /** For single reads: one round trip instead of three (no BEGIN and COMMIT). */
+    private readonly db: Tx,
     private readonly pepper: string,
     private readonly clock: Clock,
     private readonly invites: InviteRepository,
@@ -71,7 +73,7 @@ export class InviteService {
   }
 
   list(groupId: string): Promise<InviteSummary[]> {
-    return this.runTx((tx) => this.invites.listActive(tx, groupId));
+    return this.invites.listActive(this.db, groupId);
   }
 
   /** Idempotent. Holds only the leaf lock (level F). */

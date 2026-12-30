@@ -43,6 +43,9 @@ function mapUnknown(err: unknown, log: Logger, requestId: string): Mapped {
   if (e.code === '23505' && e.constraint === 'users_email_unique') {
     return { code: 'EMAIL_TAKEN', message: 'An account with this email already exists.' };
   }
+  if (e.code === '23505' && e.constraint === 'expenses_key_version_unique') {
+    return { code: 'EXPENSE_EXISTS', message: 'This expense was already added.' };
+  }
   if (e.code === '23514' && /must keep an active owner/.test(e.message ?? '')) {
     return { code: 'LAST_OWNER', message: 'A group must keep at least one owner.' };
   }
@@ -58,7 +61,16 @@ function mapUnknown(err: unknown, log: Logger, requestId: string): Mapped {
     };
   }
   log.error(
-    { requestId, err: { name: (err as Error)?.name, code: e.code, message: e.message } },
+    {
+      requestId,
+      err: {
+        name: (err as Error)?.name,
+        code: e.code,
+        constraint: e.constraint,
+        // Our own database checks name sums and totals ("sum=5"). Amounts do not belong in logs.
+        message: e.message?.replace(/=-?\d+/g, '=?'),
+      },
+    },
     'unexpected error',
   );
   return { code: 'INTERNAL', message: 'Something went wrong.' };

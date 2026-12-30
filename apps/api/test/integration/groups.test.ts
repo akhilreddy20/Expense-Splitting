@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { groupDtoSchema, memberListResponseSchema } from '@splitledger/shared';
+import type { RouteDef } from '../../src/http/routes/define';
+import { editBody, expenseBody } from '../helpers/expenses';
 import { createGroup, invite, joinGroup } from '../helpers/groups';
 import {
   authed,
@@ -28,16 +30,25 @@ afterAll(() => t.close());
 
 /** A body that passes validation for each route, so the authorization result is what gets tested. */
 const validBody = (path: string, method: string): object | undefined => {
+  if (path.includes('expenses') && method === 'post') return expenseBody([owner]);
+  if (path.includes('expenses') && method === 'put') return editBody(expenseBody([owner]), 1);
   if (method === 'patch')
     return path.includes('members') ? { role: 'member' } : { name: 'New name' };
   if (method === 'post') return {};
   return undefined;
 };
-const call = (u: TestUser, method: 'get' | 'post' | 'patch' | 'delete', path: string) => {
-  const url = `/v1${path.replace(':groupId', groupId).replace(':userId', owner.id).replace(':inviteId', randomUUID())}`;
+const call = (u: TestUser, method: RouteDef['method'], path: string) => {
+  const url = `/v1${path
+    .replace(':groupId', groupId)
+    .replace(':userId', owner.id)
+    .replace(
+      /:(inviteId|expenseKey)/,
+      randomUUID(),
+    )}${path.includes('expenses/') && method === 'delete' ? '?baseVersion=1' : ''}`;
   const r = request(t.app)
     [method](url)
     .set('Authorization', `Bearer ${u.accessToken}`)
+    .set('Idempotency-Key', randomUUID())
     .set('X-Forwarded-For', freshIp());
   const body = validBody(path, method);
   return body ? r.send(body) : r;
@@ -77,7 +88,7 @@ describe('GET /groups', () => {
 describe('group routes', () => {
   it('non-member gets 404 on every route', async () => {
     const guarded = t.routes.filter((r) => r.path.includes(':groupId'));
-    expect(guarded).toHaveLength(9);
+    expect(guarded).toHaveLength(15);
     for (const r of guarded) {
       const res = await call(outsider, r.method, r.path);
       expect([r.method, r.path, res.status, res.body.error?.code]).toEqual([
@@ -128,7 +139,7 @@ describe('route table', () => {
     const registered = walk((t.app as unknown as { router: { stack: Layer[] } }).router.stack);
     const declared = new Map(t.routes.map((r) => [`${r.method} ${r.path}`, r]));
     const groupPaths = registered.filter((p) => p.includes(':groupId'));
-    expect(groupPaths).toHaveLength(9);
+    expect(groupPaths).toHaveLength(15);
     for (const p of groupPaths)
       expect([p, declared.get(p)?.group !== undefined, declared.get(p)?.auth]).toEqual([
         p,

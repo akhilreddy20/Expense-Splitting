@@ -17,8 +17,13 @@ export async function invite(
   return r.body;
 }
 
-export async function joinGroup(t: TestApp, owner: TestUser, groupId: string): Promise<TestUser> {
-  const u = await registerUser(t);
+export async function joinGroup(
+  t: TestApp,
+  owner: TestUser,
+  groupId: string,
+  displayName?: string,
+): Promise<TestUser> {
+  const u = await registerUser(t, { displayName });
   const { code } = await invite(t, owner, groupId);
   const r = await authed(t, u).post('/v1/invites/accept').send({ code });
   if (r.status !== 200) throw new Error(`accept failed: ${r.status}`);
