@@ -53,6 +53,8 @@ export interface Call {
   method: string;
   path: string;
   token: string | undefined;
+  /** Idempotency-Key */
+  key: string | undefined;
   body: unknown;
 }
 export type Reply = { status: number; body?: unknown } | 'offline' | 'hang';
@@ -74,6 +76,7 @@ export function rig(handler: Handler) {
       method: init.method ?? 'GET',
       path: url.replace('http://api/v1', ''),
       token: headers.Authorization?.replace('Bearer ', ''),
+      key: headers['Idempotency-Key'],
       body: init.body ? JSON.parse(init.body as string) : undefined,
     };
     calls.push(call);

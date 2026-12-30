@@ -12,6 +12,7 @@ const FIELD_TEXT: Record<string, string> = {
   name: 'Enter a name (up to 100 characters).',
   currency: 'Choose a currency.',
   code: 'Enter the invite code.',
+  expenseDate: 'Choose a date up to today.',
 };
 const pick = (names: string[]): FieldErrors =>
   Object.fromEntries(names.filter((n) => FIELD_TEXT[n]).map((n) => [n, FIELD_TEXT[n]!]));
@@ -34,7 +35,7 @@ export function serverFieldErrors(err: unknown): FieldErrors {
 
 /**
  * Runs one action at a time. The lock is a ref, not state: two taps can arrive before React draws the disabled button,
- * and Phase 1 has no idempotency keys to catch the second one.
+ * and only the expense writes have idempotency keys to catch the second one.
  */
 export function useAction<A extends unknown[]>(fn: (...args: A) => Promise<void>) {
   const [busy, setBusy] = useState(false);

@@ -67,6 +67,16 @@ describe('errorText', () => {
     }
   });
 
+  it('a code from a newer server gets a sentence that fits its status', () => {
+    const text = (status: number) => errorText(new ApiError('UNKNOWN', status));
+    expect(text(409)).toContain('changed in the meantime');
+    expect(text(422)).toContain('update the app');
+    expect(text(404)).toBe(errorText(new ApiError('NOT_FOUND', 404)));
+    expect(text(401)).toContain('sign in');
+    expect(text(403)).toContain('not allowed');
+    expect(text(429)).toContain('wait');
+  });
+
   it('says how long to wait, and tells offline from server trouble', () => {
     expect(errorText(new ApiError('RATE_LIMITED', 429, { retryAfterSeconds: 42 }))).toContain(
       '42 seconds',

@@ -1,16 +1,18 @@
-import { apiErrorBodySchema, authResponseSchema } from '@splitledger/shared';
-import type { ZodType } from 'zod';
+import { authResponseSchema, ERROR_CODES, type ErrorCode } from '@splitledger/shared';
+import { z, type ZodType } from 'zod';
 import type { SessionStore } from '../session/session';
 import { ApiError, NetworkError, SessionEndedError, errorText } from './errors';
 
 export interface RequestOptions<T> {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Checks and types the answer. Leave out for 204 responses. */
   schema?: ZodType<T>;
   /** false for register, login: no token is attached and nothing is refreshed. */
   auth?: boolean;
   timeoutMs?: number;
+  /** Makes a write safe to repeat: the server does the work once per key (ADR-016). */
+  idempotencyKey?: string;
 }
 
 export interface ClientDeps {
@@ -18,6 +20,16 @@ export interface ClientDeps {
   session: SessionStore;
   fetch: typeof fetch;
 }
+
+/** Any code is accepted: a newer server may know codes that this version of the app does not. */
+const errorBody = z.object({
+  error: z.object({
+    code: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+  }),
+});
+const knownCode = (code: string): ErrorCode | 'UNKNOWN' =>
+  (ERROR_CODES as string[]).includes(code) ? (code as ErrorCode) : 'UNKNOWN';
 
 const TIMEOUT_MS = 15_000;
 /**
@@ -110,6 +122,7 @@ export class ApiClient {
     try {
       const headers: Record<string, string> = { Accept: 'application/json' };
       if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+      if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
       if (token) headers.Authorization = `Bearer ${token}`;
       const res = await this.deps.fetch(`${this.deps.baseUrl}/v1${path}`, {
         method: opts.method ?? 'GET',
@@ -120,12 +133,13 @@ export class ApiClient {
       const text = await res.text(); // inside the timeout: a stalled body counts as no answer
       const json = parseJson(text);
       if (!res.ok) {
-        const parsed = apiErrorBodySchema.safeParse(json);
-        if (parsed.success && parsed.data.error.code !== 'INTERNAL') {
-          throw new ApiError(parsed.data.error.code, res.status, parsed.data.error.details);
-        }
-        if (res.status >= 500 || !parsed.success) throw new NetworkError('server');
-        throw new ApiError(parsed.data.error.code, res.status);
+        const parsed = errorBody.safeParse(json);
+        if (!parsed.success) throw new NetworkError('server'); // not our API: a proxy or a captive portal
+        const { code, details } = parsed.data.error;
+        const known = knownCode(code);
+        const trouble = known === 'INTERNAL' || known === 'UNKNOWN';
+        if (res.status >= 500 && trouble) throw new NetworkError('server');
+        throw new ApiError(known, res.status, details);
       }
       if (!opts.schema) return undefined as T;
       const parsed = opts.schema.safeParse(json);
