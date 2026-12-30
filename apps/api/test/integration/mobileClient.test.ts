@@ -3,6 +3,9 @@ import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { ApiClient } from '../../../mobile/src/api/client';
 import { createApi } from '../../../mobile/src/api/endpoints';
+import { draftFrom, evaluate, newDraft } from '../../../mobile/src/expenses/draft';
+import { mergePages } from '../../../mobile/src/expenses/mergePages';
+import { newId } from '../../../mobile/src/ids';
 import { SessionStore } from '../../../mobile/src/session/session';
 import { FakeClock } from '../helpers/fakeClock';
 import { createTestApp, freshIp, type TestApp } from '../helpers/testApp';
@@ -38,12 +41,21 @@ function phone() {
     write: async (b) => void (blob = b),
     clear: async () => void (blob = null),
   });
-  const viaProxy = ((url: string, init: RequestInit) => {
+  const net = { loseAnswers: 0 };
+  const viaProxy = (async (url: string, init: RequestInit) => {
     calls.push(url.replace(`${baseUrl}/v1`, ''));
-    return fetch(url, { ...init, headers: { ...(init.headers as object), 'X-Forwarded-For': ip } });
+    const res = await fetch(url, {
+      ...init,
+      headers: { ...(init.headers as object), 'X-Forwarded-For': ip },
+    });
+    if (net.loseAnswers > 0) {
+      net.loseAnswers--;
+      throw new TypeError('Network request failed'); // the server did the work, the phone never hears of it
+    }
+    return res;
   }) as typeof fetch;
   const api = createApi(new ApiClient({ baseUrl, session, fetch: viaProxy }), session);
-  return { api, session, calls, stored: () => blob };
+  return { api, session, calls, net, stored: () => blob };
 }
 const person = (displayName: string) => ({
   displayName,
@@ -79,6 +91,97 @@ describe('mobile client against the real API', () => {
     await expect(ann.api.getGroup(group.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await bob.api.archiveGroup(group.id);
     expect((await bob.api.getGroup(group.id)).archivedAt).not.toBeNull();
+  });
+
+  it('expenses: add, lose the answer, retry, edit, conflict, delete, balances', async () => {
+    const ann = phone();
+    const bob = phone();
+    await ann.api.register(person('Ann'));
+    await bob.api.register(person('Bob'));
+    const { id } = await ann.api.createGroup({ name: 'Goa', currency: 'INR' });
+    await bob.api.acceptInvite((await ann.api.createInvite(id)).code);
+    const people = (await ann.api.getBalances(id)).items.map((b) => b.userId);
+    const [annId] = people as [string, string];
+
+    // exactly what the form does: typed text, evaluated by the app, sent with a key made up by the app
+    const expenseKey = newId();
+    const typed = { ...newDraft(annId, people, '2026-12-01'), description: 'Dinner 🍝' };
+    const form = evaluate({ ...typed, total: '1,000.01' }, people, expenseKey);
+    const add = newId();
+    ann.net.loseAnswers = 1;
+    const send = () => ann.api.addExpense(id, { ...form.content!, expenseKey }, add);
+    await expect(send()).rejects.toMatchObject({ name: 'NetworkError' });
+    const saved = await send();
+    expect((await ann.api.listExpenses(id, null)).items).toHaveLength(1);
+    // the preview on the phone is what the server booked
+    const owed = (list: { userId: string; owedMinor: bigint }[]) =>
+      new Map(list.map((s) => [s.userId, s.owedMinor]));
+    expect(owed(saved.split.shares)).toEqual(owed(form.preview!));
+
+    // changed after a lost answer: a new operation, the same expense, refused instead of added twice
+    await expect(
+      ann.api.addExpense(id, { ...form.content!, description: 'Lunch', expenseKey }, newId()),
+    ).rejects.toMatchObject({ code: 'EXPENSE_EXISTS' });
+
+    // Bob opens it, changes nothing: no new version. Then he changes the total.
+    const opened = (await bob.api.getExpense(id, expenseKey)).expense;
+    const again = evaluate(draftFrom(opened), people, expenseKey).content!;
+    const same = await bob.api.editExpense(id, expenseKey, { ...again, baseVersion: 1 }, newId());
+    expect(same.version).toBe(1);
+    const cheaper = evaluate({ ...draftFrom(opened), total: '500' }, people, expenseKey).content!;
+    await bob.api.editExpense(id, expenseKey, { ...cheaper, baseVersion: 1 }, newId());
+    await expect(
+      ann.api.editExpense(id, expenseKey, { ...again, baseVersion: 1 }, newId()),
+    ).rejects.toMatchObject({ code: 'EXPENSE_VERSION_CONFLICT', details: { currentVersion: 2 } });
+
+    const balances = async () =>
+      (await bob.api.getBalances(id)).items.map((b) => [b.displayName, b.balanceMinor]);
+    expect(await balances()).toEqual([
+      ['Ann', 25000n],
+      ['Bob', -25000n],
+    ]);
+    const del = newId();
+    ann.net.loseAnswers = 1;
+    const remove = () => ann.api.deleteExpense(id, expenseKey, 2, del);
+    await expect(remove()).rejects.toMatchObject({ name: 'NetworkError' });
+    expect(await remove()).toMatchObject({ deleted: true, version: 3 });
+    expect(await balances()).toEqual([
+      ['Ann', 0n],
+      ['Bob', 0n],
+    ]);
+    const { history } = await bob.api.getExpense(id, expenseKey);
+    expect(history.map((h) => [h.kind, h.by.displayName, h.changed])).toEqual([
+      ['create', 'Ann', []],
+      ['edit', 'Bob', ['amount']],
+      ['delete', 'Ann', []],
+    ]);
+  });
+
+  it('expenses: scrolling through three pages', async () => {
+    const ann = phone();
+    await ann.api.register(person('Ann'));
+    const { id } = await ann.api.createGroup({ name: 'Flat', currency: 'EUR' });
+    const me = (await ann.api.getBalances(id)).items[0]!.userId;
+    for (let i = 0; i < 45; i++) {
+      const key = newId();
+      const draft = { ...newDraft(me, [me], '2026-12-01'), description: `e${i}`, total: '1' };
+      const { content } = evaluate(draft, [me], key);
+      await ann.api.addExpense(id, { ...content!, expenseKey: key }, newId());
+    }
+    const pages = [];
+    let cursor: string | null = null;
+    do {
+      const page: Awaited<ReturnType<typeof ann.api.listExpenses>> = await ann.api.listExpenses(
+        id,
+        cursor,
+      );
+      pages.push(page);
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(pages.map((p) => p.items.length)).toEqual([20, 20, 5]);
+    expect(mergePages(pages).map((i) => i.description)).toEqual(
+      Array.from({ length: 45 }, (_, i) => `e${44 - i}`),
+    );
   });
 
   it('after 16 minutes, six requests at once cost one refresh and all succeed', async () => {
