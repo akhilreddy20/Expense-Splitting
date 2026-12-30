@@ -1,2 +1,4 @@
 # LF everywhere, also on Windows. Otherwise Prettier fails on files that Git rewrote with CRLF.
 * text=auto eol=lf
+# cmd.exe can misread batch files with LF
+*.bat text eol=crlf
