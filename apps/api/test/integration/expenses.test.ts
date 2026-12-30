@@ -301,27 +301,6 @@ describe('dates', () => {
       await app.close();
     }
   });
-
-  it('a date is the same day in every time zone', async () => {
-    const day = '2026-12-31';
-    const body = expenseBody([g.ann], { expenseDate: day });
-    const before = process.env.TZ;
-    try {
-      for (const tz of ['Asia/Kolkata', 'America/New_York', 'Pacific/Auckland']) {
-        process.env.TZ = tz;
-        expect(new Date(2026, 0, 1).getTimezoneOffset()).not.toBe(0); // the zone really is in effect
-        const key = randomUUID();
-        const api = expensesOf(t, g.ann, g.groupId);
-        const r = await api.add({ ...body, expenseKey: key });
-        expect([tz, r.body.expenseDate]).toEqual([tz, day]);
-        expect((await api.detail(key)).body.expense.expenseDate).toBe(day);
-        expect((await api.list('?limit=1')).body.items[0].expenseDate).toBe(day);
-      }
-    } finally {
-      if (before === undefined) delete process.env.TZ;
-      else process.env.TZ = before;
-    }
-  });
 });
 
 describe('PUT expense', () => {

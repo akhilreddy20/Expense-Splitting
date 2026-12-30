@@ -188,7 +188,7 @@ What the prototype rejected, with today's schema in comparison:
 | balances of a group | `balances` primary key prefix |
 | claim: `INSERT ... ON CONFLICT (user_id, key) DO NOTHING` | `idempotency_keys` primary key |
 
-**A trap found while designing.** node-postgres turns a `DATE` into a JavaScript `Date` at local midnight. In India, 31 December becomes `2026-12-30T18:30:00Z`, the wrong day as soon as it is sent as JSON. `pool.ts` therefore registers `types.setTypeParser(1082, (v) => v)`: a date stays the text `2026-12-31` everywhere. A test runs with `TZ=Asia/Kolkata` and `TZ=America/New_York`.
+**A trap found while designing.** node-postgres turns a `DATE` into a JavaScript `Date` at local midnight. In India, 31 December becomes `2026-12-30T18:30:00Z`, the wrong day as soon as it is sent as JSON. `pool.ts` therefore registers `types.setTypeParser(1082, (v) => v)`: a date stays the text `2026-12-31` everywhere. A test starts one process per time zone, because changing `TZ` inside a Jest test has no effect.
 
 ## 3. API contracts
 
@@ -501,7 +501,7 @@ Pure tests use `fast-check`; API tests use real PostgreSQL and Redis as in Phase
 | 19 | Participants | `POST expenses › outsider and departed member are 422` |
 | 20 | Nobody twice | `POST expenses › duplicate payer or participant is 400` |
 | 21 | Dates | `POST expenses › tomorrow UTC accepted, the day after refused, 30 February refused` |
-| 22 | Dates do not shift | `dates › same day in Asia/Kolkata and America/New_York` |
+| 22 | Dates do not shift | `time zones › 31 December is 31 December in UTC, Asia/Kolkata, America/New_York and Pacific/Auckland` (one process per zone) |
 | 23 | Retry | `idempotency › same key and body: same answer, one expense, replay header` |
 | 24 | Simultaneous retry | `idempotency › 10 parallel requests with one key: one expense, ten equal answers` |
 | 25 | First attempt fails | `idempotency › after a rollback the retry does the work` |
