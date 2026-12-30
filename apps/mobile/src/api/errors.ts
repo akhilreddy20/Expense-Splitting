@@ -3,7 +3,8 @@ import type { ErrorCode } from '@splitledger/shared';
 /** The server answered with one of our error codes. */
 export class ApiError extends Error {
   constructor(
-    readonly code: ErrorCode,
+    /** 'UNKNOWN': a code from a newer server. The status still says what kind of problem it is. */
+    readonly code: ErrorCode | 'UNKNOWN',
     readonly status: number,
     readonly details?: Record<string, unknown>,
   ) {
@@ -58,6 +59,16 @@ const TEXT: Record<ErrorCode, string> = {
   DEPENDENCY_UNAVAILABLE: 'The service is temporarily unavailable. Please try again.',
 };
 
+/** For codes this version does not know. */
+function textForStatus(status: number): string {
+  if (status === 401) return TEXT.UNAUTHENTICATED;
+  if (status === 403) return 'You are not allowed to do this.';
+  if (status === 404) return TEXT.NOT_FOUND;
+  if (status === 409) return 'This changed in the meantime. Refresh and try again.';
+  if (status === 429) return TEXT.RATE_LIMITED;
+  return 'This was not accepted. Check your input, or update the app.';
+}
+
 /** The only place errors become words. Server `message` text is never shown. */
 export function errorText(err: unknown): string {
   if (err instanceof ApiError) {
@@ -67,7 +78,11 @@ export function errorText(err: unknown): string {
         ? `Too many attempts. Try again in ${Math.ceil(wait / 60)} minutes.`
         : `Too many attempts. Try again in ${wait} seconds.`;
     }
-    return TEXT[err.code];
+    const names = err.details?.names;
+    if (err.code === 'MEMBER_LEFT' && Array.isArray(names) && names.length > 0) {
+      return `This would change the balance of ${names.join(', ')}, who left the group.`;
+    }
+    return err.code === 'UNKNOWN' ? textForStatus(err.status) : TEXT[err.code];
   }
   if (err instanceof NetworkError) {
     return err.kind === 'server'

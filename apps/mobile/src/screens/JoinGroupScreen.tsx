@@ -19,7 +19,7 @@ export function JoinGroupScreen({ navigation }: AppScreen<'JoinGroup'>) {
     const group = await api.acceptInvite(form.data.code);
     queryClient.setQueryData(['groups', group.id], group);
     void queryClient.invalidateQueries({ queryKey: ['groups'], exact: true });
-    navigation.replace('GroupDetail', { groupId: group.id, name: group.name });
+    navigation.replace('Group', { groupId: group.id, name: group.name });
   });
 
   return (

@@ -1,37 +1,9 @@
-import type { GroupDto, MemberDto } from '@splitledger/shared';
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Alert, Share } from 'react-native';
 import { auth, deferred, err, USER, USER_B, type Call, type Reply } from './fakes';
+import { G, group, ok, people, server } from './server';
 import { renderApp } from './render';
 
-const G = '6f1c1b0e-0d2f-4a53-9a0e-5b0f6e0b7c11';
-const group = (over: Partial<GroupDto> = {}): GroupDto => ({
-  id: G,
-  name: 'Goa trip',
-  currency: 'INR',
-  createdAt: '2026-12-01T10:00:00.000Z',
-  archivedAt: null,
-  myRole: 'owner',
-  memberCount: 2,
-  ...over,
-});
-const people: MemberDto[] = [
-  { userId: USER.id, displayName: 'Ann', role: 'owner', joinedAt: '2026-12-01T10:00:00.000Z' },
-  { userId: USER_B.id, displayName: 'Bob', role: 'member', joinedAt: '2026-12-02T10:00:00.000Z' },
-];
-const ok = (body: unknown, status = 200): Reply => ({ status, body });
-
-function server(over: Record<string, (c: Call) => Reply | Promise<Reply>> = {}) {
-  return (c: Call): Reply | Promise<Reply> => {
-    const key = `${c.method} ${c.path}`;
-    if (over[key]) return over[key](c);
-    if (key === 'GET /groups') return ok({ items: [group()] });
-    if (key === `GET /groups/${G}`) return ok(group());
-    if (key === `GET /groups/${G}/members`) return ok({ items: people });
-    if (key === `GET /groups/${G}/invites`) return ok({ items: [] });
-    throw new Error(`unexpected call: ${key}`);
-  };
-}
 const signedIn = auth(1);
 const pressAlert = (spy: jest.SpyInstance, text: string) => {
   const buttons = spy.mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[];
@@ -139,7 +111,7 @@ describe('groups', () => {
     await user.type(await screen.findByLabelText('Group name'), 'Flat');
     await user.press(screen.getByRole('radio', { name: 'EUR' }));
     await user.press(screen.getByRole('button', { name: 'Create group' }));
-    expect(await screen.findByText('All amounts in EUR')).toBeOnTheScreen();
+    expect(await screen.findByText('You are settled up')).toBeOnTheScreen();
     expect(app.calls.find((c) => c.method === 'POST')!.body).toEqual({
       name: 'Flat',
       currency: 'EUR',
@@ -161,14 +133,15 @@ describe('groups', () => {
     await user.press(screen.getByRole('button', { name: 'Join group' }));
     expect(await screen.findByText('This code is invalid or expired.')).toBeOnTheScreen();
     await user.press(screen.getByRole('button', { name: 'Join group' }));
-    expect(await screen.findByText('Bob')).toBeOnTheScreen();
+    expect(await screen.findByText('No expenses yet.')).toBeOnTheScreen();
   });
 });
 
-describe('group detail', () => {
+describe('members and settings', () => {
   const open = async (over: Record<string, (c: Call) => Reply | Promise<Reply>> = {}) => {
     const app = await renderApp(server(over), signedIn);
     await user.press(await screen.findByRole('button', { name: /^Goa trip/ }));
+    await user.press(await screen.findByRole('button', { name: 'Members' }));
     await screen.findByText('Bob');
     return app;
   };
@@ -249,6 +222,7 @@ describe('group detail', () => {
         .getQueryCache()
         .getAll()
         .map((q) => q.state.data),
+      (_key, value: unknown) => (typeof value === 'bigint' ? String(value) : value),
     );
     expect(cached).not.toContain('ABCD-EFGH-JKMN');
   });

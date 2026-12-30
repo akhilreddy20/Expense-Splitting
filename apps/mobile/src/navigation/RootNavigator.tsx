@@ -3,8 +3,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { Loading } from '../components/ui';
+import { BalancesScreen } from '../screens/BalancesScreen';
 import { CreateGroupScreen } from '../screens/CreateGroupScreen';
-import { GroupDetailScreen } from '../screens/GroupDetailScreen';
+import { ExpenseDetailScreen } from '../screens/ExpenseDetailScreen';
+import { ExpenseFormNavigator } from '../screens/expense-form/ExpenseFormNavigator';
+import { GroupInfoScreen } from '../screens/GroupInfoScreen';
+import { GroupScreen } from '../screens/GroupScreen';
 import { GroupsScreen } from '../screens/GroupsScreen';
 import { JoinGroupScreen } from '../screens/JoinGroupScreen';
 import { LoginScreen } from '../screens/LoginScreen';
@@ -41,13 +45,7 @@ export function RootNavigator() {
             options={({ navigation }) => ({
               title: 'Your groups',
               headerRight: () => (
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={12}
-                  onPress={() => navigation.navigate('Settings')}
-                >
-                  <Text style={styles.link}>Account</Text>
-                </Pressable>
+                <HeaderLink title="Account" onPress={() => navigation.navigate('Settings')} />
               ),
             })}
           />
@@ -62,9 +60,39 @@ export function RootNavigator() {
             options={{ title: 'Join a group' }}
           />
           <AppStack.Screen
-            name="GroupDetail"
-            component={GroupDetailScreen}
-            options={({ route }) => ({ title: route.params.name })}
+            name="Group"
+            component={GroupScreen}
+            options={({ route, navigation }) => ({
+              title: route.params.name,
+              headerRight: () => (
+                <HeaderLink
+                  title="Members"
+                  onPress={() =>
+                    navigation.navigate('GroupInfo', { groupId: route.params.groupId })
+                  }
+                />
+              ),
+            })}
+          />
+          <AppStack.Screen
+            name="GroupInfo"
+            component={GroupInfoScreen}
+            options={{ title: 'Members and settings' }}
+          />
+          <AppStack.Screen
+            name="Balances"
+            component={BalancesScreen}
+            options={{ title: 'Balances' }}
+          />
+          <AppStack.Screen
+            name="ExpenseDetail"
+            component={ExpenseDetailScreen}
+            options={{ title: 'Expense' }}
+          />
+          <AppStack.Screen
+            name="ExpenseForm"
+            component={ExpenseFormNavigator}
+            options={{ headerShown: false }}
           />
           <AppStack.Screen
             name="Settings"
@@ -87,6 +115,14 @@ export function RootNavigator() {
         </AuthStack.Navigator>
       )}
     </NavigationContainer>
+  );
+}
+
+function HeaderLink({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" hitSlop={12} onPress={onPress}>
+      <Text style={styles.link}>{title}</Text>
+    </Pressable>
   );
 }
 

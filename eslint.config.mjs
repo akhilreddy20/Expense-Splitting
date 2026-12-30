@@ -77,8 +77,13 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
-    // The session and API client must stay free of React Native, so they can be tested against the real server.
-    files: ['apps/mobile/src/api/**/*.ts', 'apps/mobile/src/session/session.ts'],
+    // API client, session and form logic must stay free of React Native, so they can be tested against the real server.
+    files: [
+      'apps/mobile/src/api/**/*.ts',
+      'apps/mobile/src/session/session.ts',
+      'apps/mobile/src/expenses/**/*.ts',
+      'apps/mobile/src/ids.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',

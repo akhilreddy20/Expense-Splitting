@@ -17,6 +17,7 @@ import {
 import { usePullToRefresh } from '../components/usePullToRefresh';
 import { useAction, validate, type FieldErrors } from '../forms/forms';
 import type { AppScreen } from '../navigation/types';
+import { groupKey, groupQuery } from '../queries';
 import { useApi, useUserId } from '../services';
 import { colors, space } from '../theme';
 import { InviteSection } from './InviteSection';
@@ -27,18 +28,19 @@ const confirm = (title: string, message: string, action: string, onYes: () => vo
     { text: action, style: 'destructive', onPress: onYes },
   ]);
 
-export function GroupDetailScreen({ route, navigation }: AppScreen<'GroupDetail'>) {
+/** Members, invites and settings. The money is on the group page itself. */
+export function GroupInfoScreen({ route, navigation }: AppScreen<'GroupInfo'>) {
   const { groupId } = route.params;
   const api = useApi();
   const queryClient = useQueryClient();
-  const group = useQuery({ queryKey: ['groups', groupId], queryFn: () => api.getGroup(groupId) });
+  const group = useQuery(groupQuery(api, groupId));
   const pull = usePullToRefresh(() =>
-    queryClient.invalidateQueries({ queryKey: ['groups', groupId] }),
+    queryClient.invalidateQueries({ queryKey: groupKey(groupId) }),
   );
 
   const goneFromGroup = () => {
     navigation.popTo('Groups');
-    queryClient.removeQueries({ queryKey: ['groups', groupId] });
+    queryClient.removeQueries({ queryKey: groupKey(groupId) });
     void queryClient.invalidateQueries({ queryKey: ['groups'], exact: true });
   };
 
@@ -51,11 +53,7 @@ export function GroupDetailScreen({ route, navigation }: AppScreen<'GroupDetail'
     <Screen refreshControl={<RefreshControl {...pull} />}>
       <ErrorBanner error={group.error} />
       {active ? null : <Notice>This group is archived. You can still see it, or leave it.</Notice>}
-      <Header
-        group={g}
-        canEdit={owner && active}
-        onRenamed={(name) => navigation.setOptions({ title: name })}
-      />
+      <Header group={g} canEdit={owner && active} />
       <MembersSection group={g} onLeft={goneFromGroup} />
       {owner && active ? <InviteSection groupId={g.id} groupName={g.name} /> : null}
       {owner && active ? <ArchiveButton group={g} /> : null}
@@ -63,7 +61,7 @@ export function GroupDetailScreen({ route, navigation }: AppScreen<'GroupDetail'
   );
 }
 
-function Header(props: { group: GroupDto; canEdit: boolean; onRenamed: (name: string) => void }) {
+function Header(props: { group: GroupDto; canEdit: boolean }) {
   const { group } = props;
   const api = useApi();
   const queryClient = useQueryClient();
@@ -77,7 +75,6 @@ function Header(props: { group: GroupDto; canEdit: boolean; onRenamed: (name: st
     const updated = await api.renameGroup(group.id, form.data.name);
     queryClient.setQueryData(['groups', group.id], updated);
     void queryClient.invalidateQueries({ queryKey: ['groups'], exact: true });
-    props.onRenamed(updated.name);
     setEditing(false);
   });
 

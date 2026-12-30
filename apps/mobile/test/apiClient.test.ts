@@ -253,3 +253,45 @@ describe('sign out', () => {
     expect(r.session.getState().status).toBe('authenticated');
   });
 });
+
+describe('answers from a newer or a foreign server', () => {
+  const ask = async (reply: Reply) => {
+    const r = rig(() => reply);
+    await r.session.signIn(auth(1));
+    return r.client.request('/x', { method: 'POST', body: {}, idempotencyKey: 'k' }).then(
+      () => 'ok',
+      (e: unknown) => e,
+    );
+  };
+
+  it('an unknown code keeps its status and details, and is not mistaken for server trouble', async () => {
+    expect(await ask(err(409, 'BRAND_NEW', { hint: 1 }))).toMatchObject({
+      name: 'ApiError',
+      code: 'UNKNOWN',
+      status: 409,
+      details: { hint: 1 },
+    });
+  });
+
+  it('5xx is "no usable answer", except when the server names a known reason', async () => {
+    expect(await ask(err(500, 'INTERNAL'))).toMatchObject({ name: 'NetworkError', kind: 'server' });
+    expect(await ask(err(502, 'BRAND_NEW'))).toMatchObject({ name: 'NetworkError' });
+    expect(await ask({ status: 404, body: '<html>hotel wifi</html>' })).toMatchObject({
+      name: 'NetworkError',
+    });
+  });
+
+  it('the idempotency key survives a token refresh: both attempts carry the same one', async () => {
+    let n = 0;
+    const r = rig((c) => {
+      if (c.path === '/auth/refresh') return { status: 200, body: auth(2) };
+      return ++n === 1 ? expired : { status: 204 };
+    });
+    await r.session.signIn(auth(1));
+    await r.client.request('/x', { method: 'PUT', body: {}, idempotencyKey: 'k1' });
+    expect(r.to('/x').map((c) => [c.token, c.key])).toEqual([
+      ['access-1', 'k1'],
+      ['access-2', 'k1'],
+    ]);
+  });
+});

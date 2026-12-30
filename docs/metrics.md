@@ -14,7 +14,10 @@ Rule: nothing goes on a resume unless it is recorded here with how it was measur
 | Mobile tests (Phase 1) | 52 passing: API client, session, forms and whole-app flows on a scripted server | `npm test` in `apps/mobile` | 1 |
 | Invite race | 20 parallel accepts of a 5-use invite: exactly 5 joined, `use_count` 5, 0 deadlock retries | `concurrency.test.ts` | 1 |
 | Split engine | 100% of lines and branches; 5 property tests; ties spread 33 to 34% each among 3 people over 30,000 bills | Jest coverage threshold and a simulation | 2 |
-| API tests (Phase 2) | 226 passing in 23 files; shared package 90 | `npm test` | 2 |
+| API tests (Phase 2) | 228 passing in 23 files; shared package 90 | `npm test` | 2 |
+| Mobile tests (Phase 2) | 126 passing: form logic, every screen on a scripted server, all 18 worked split examples | `npm test` in `apps/mobile` | 2 |
+| Real app client against the real server | lost answer, retry, edit, conflict, delete: one expense, exact balances, preview equal to what was booked | `mobileClient.test.ts` | 2 |
+| Mutation check, app | 16 deliberate bugs in form, list and client; 15 caught at first, 16 after adding time zone tests | same script | 2 |
 | Mutation check | 18 deliberate bugs in the expense code, 18 caught | script that breaks one line at a time and runs the expense tests | 2 |
 | Random model test | 300 random creates, edits, deletes by 5 people: balances = ledger = independent calculator | `expenseModel.test.ts` | 2 |
 | Parallel writes in one group | 200 mixed creates, edits, deletes at once: exact totals, 0 deadlock retries, sequence without gaps | `expenseModel.test.ts` | 2 |

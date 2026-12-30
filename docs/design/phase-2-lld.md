@@ -1,6 +1,6 @@
 # Phase 2 LLD: Expenses, splits, ledger and balances
 
-Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: backend built, mobile app next.** This document describes the code as built; section 12 lists what changed against the approved design and why. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: built.** This document describes the code as built; section 12 lists what changed against the approved design and why. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ---
 
@@ -432,10 +432,11 @@ READ COMMITTED, with the lock order of ADR-005: **B** idempotency key, **C** gro
 
 ```
 GroupsScreen
-  GroupScreen (changed: expenses first)   my balance on top, then the expense list, "Add expense"
-    ExpenseFormScreen  (add and edit)     amount, description, date, category, paid by, split
+  GroupScreen (new: expenses first)       my balance on top, then the expense list, "Add expense"
+    ExpenseFormNavigator (add and edit)   a small stack of its own; owns the draft, both ids and saving
+      FormScreen                          amount, description, paid by, split, date, category, preview
       PayersScreen                        one or several payers with amounts
-      SplitScreen                         four tabs, live "left to assign"
+      SplitScreen                         four types, live "left to assign"
     ExpenseDetailScreen                   shares, history, edit, delete
     BalancesScreen                        everyone's balance
     GroupInfoScreen (moved here)          members, invites, rename, archive, leave
@@ -465,6 +466,9 @@ stateDiagram-v2
 
 - The preview uses `computeShares` from `packages/shared` and is replaced by the server's answer.
 - Input in text fields is text until it parses; an amount never exists as a JavaScript `number`.
+- The form without React is `expenses/draft.ts`: `evaluate(draft, people, expenseKey)` returns errors, what is left to assign, the preview, and the content to send or null. It ends with the server's own schema and check, so the form never sends what the server would refuse.
+- The operation key is chosen by comparing the request text: same text, same key; any change (also a new `baseVersion`), new key.
+- Only ids that may take part right now count. If somebody leaves while the form is open, the server answers `PARTICIPANT_NOT_MEMBER`, the people are loaded again, and that person is gone from the form.
 - After a write: refresh the group's list and balances. No optimistic insert in this phase; that belongs to the offline queue of Phase 5.
 - **Fix for Phase 1:** the app treats an error code it does not know as "server unavailable". With seven new codes, an older app would show the wrong message. The client will accept any code and choose the text by HTTP status when the code is unknown.
 - **New libraries** (D8): `react-native-get-random-values` (React Native has no secure random source; needed for ids that must not collide) and `@react-native-community/datetimepicker` (the platform's own date picker). Both support React Native 0.89.
@@ -573,7 +577,11 @@ Mutation checks as in Phase 1: the code was broken on purpose in 18 ways (group 
 | Writes pass the route guard in archived groups; the service refuses them | Otherwise "Try again" after a lost answer says "archived" although the expense was saved |
 | Revision, payers and splits are one statement; ledger header and entries are one | Three round trips less per write, which matters when the database is far away |
 | `balances` lives in `routes/expenses.ts` | One route did not justify a file |
-| Test 66 (real app client against the real server) moves to the mobile pull request | It tests client functions that do not exist yet |
+| Test 66 (real app client against the real server) came with the app | It tests the app's client functions |
+| App: messages stand directly above the Save button, not on top of the page | Seen on screenshots: after pressing Save at the bottom, a message at the top is out of sight |
+| App: the date picker uses Android's own dialog (`DateTimePickerAndroid`) | Recommended by the library; there is no iOS project yet |
+| App: `fetchNextPage({ cancelRefetch: false })` | A test showed that two "end reached" events before the next drawing asked for the same page twice |
+| App: members, invites, rename and archive moved to "Members and settings" | The group page belongs to the expenses |
 
 **Known limit.** The history of an expense is returned in full. Somebody would have to edit one expense hundreds of times before that matters; paging it is a later step.
 

@@ -105,12 +105,112 @@ export function Field(props: TextInputProps & { label: string; error?: string })
         {...input}
         style={[styles.input, !!error && styles.inputError]}
       />
-      {error ? (
-        <Text accessibilityLiveRegion="polite" style={styles.fieldError}>
-          {error}
-        </Text>
-      ) : null}
+      <FieldError text={error} />
     </View>
+  );
+}
+
+/** A row of choices, one of them active. With `optional`, tapping the active one clears it. */
+export function Choices<T extends string>(props: {
+  label: string;
+  options: readonly { value: T; title: string; label?: string }[];
+  value: T | null;
+  onChange: (value: T | null) => void;
+  optional?: boolean;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{props.label}</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={props.label} style={styles.chips}>
+        {props.options.map((o) => {
+          const on = o.value === props.value;
+          return (
+            <Pressable
+              key={o.value}
+              accessibilityRole="radio"
+              accessibilityLabel={o.label ?? o.title}
+              accessibilityState={{ checked: on }}
+              onPress={() => props.onChange(on && props.optional ? null : o.value)}
+              style={[styles.chip, on && styles.chipOn]}
+            >
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.title}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Looks like a field, opens something: a picker or another page. */
+export function PressField(props: {
+  label: string;
+  value: string;
+  error?: string;
+  onPress: () => void;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{props.label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${props.label}: ${props.value}`}
+        onPress={props.onPress}
+        style={({ pressed }) => [
+          styles.input,
+          styles.pressField,
+          !!props.error && styles.inputError,
+          pressed && styles.dim,
+        ]}
+      >
+        <Text style={[styles.body, styles.grow]}>{props.value}</Text>
+        <Text style={styles.chevron}>›</Text>
+      </Pressable>
+      <FieldError text={props.error} />
+    </View>
+  );
+}
+
+export function FieldError({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <Text accessibilityLiveRegion="polite" style={styles.fieldError}>
+      {text}
+    </Text>
+  );
+}
+
+/** A name on the left, an amount or a control on the right. */
+export function PersonRow(props: { name: string; note?: string; children?: ReactNode }) {
+  return (
+    <View style={styles.personRow}>
+      <View style={styles.grow}>
+        <Text style={styles.body}>{props.name}</Text>
+        {props.note ? <Text style={styles.muted}>{props.note}</Text> : null}
+      </View>
+      {props.children}
+    </View>
+  );
+}
+
+export function Amount({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone?: 'plus' | 'minus' | 'none';
+}) {
+  return (
+    <Text
+      style={[
+        styles.amount,
+        tone === 'plus' && { color: colors.primary },
+        tone === 'minus' && { color: colors.danger },
+        tone === 'none' && { color: colors.muted },
+      ]}
+    >
+      {children}
+    </Text>
   );
 }
 
@@ -192,6 +292,26 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: colors.danger },
   fieldError: { color: colors.danger, fontSize: 14 },
+  grow: { flex: 1 },
+  pressField: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: 10 },
+  chevron: { fontSize: 22, color: colors.muted },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48 },
+  amount: { fontSize: 16, fontWeight: '600', color: colors.text },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  chip: {
+    minHeight: 48,
+    minWidth: 64,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  chipTextOn: { color: colors.onPrimary },
   banner: { borderRadius: 10, padding: 12 },
   bannerError: { backgroundColor: colors.dangerSoft },
   bannerInfo: { backgroundColor: colors.infoSoft },

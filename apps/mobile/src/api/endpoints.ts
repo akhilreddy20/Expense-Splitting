@@ -1,13 +1,19 @@
 import {
   acceptInviteResponseSchema,
   authResponseSchema,
+  balancesResponseSchema,
   createInviteResponseSchema,
+  expenseDetailResponseSchema,
+  expenseDtoSchema,
+  expenseListResponseSchema,
   groupDtoSchema,
   groupListResponseSchema,
   inviteListResponseSchema,
   memberDtoSchema,
   memberListResponseSchema,
+  type CreateExpenseWire,
   type CreateGroupRequest,
+  type EditExpenseWire,
   type LoginRequest,
   type MemberRole,
   type RegisterRequest,
@@ -20,6 +26,7 @@ const LOGOUT_WAIT_MS = 5_000;
 /** Every server call the app makes, typed by the shared schemas. Screens never build a URL themselves. */
 export function createApi(client: ApiClient, session: SessionStore) {
   const group = (id: string) => `/groups/${encodeURIComponent(id)}`;
+  const expense = (id: string, key: string) => `${group(id)}/expenses/${encodeURIComponent(key)}`;
   return {
     async register(body: RegisterRequest) {
       const res = await client.request('/auth/register', {
@@ -96,6 +103,37 @@ export function createApi(client: ApiClient, session: SessionStore) {
           schema: acceptInviteResponseSchema,
         })
       ).group,
+
+    listExpenses: (id: string, cursor: string | null) =>
+      client.request(
+        `${group(id)}/expenses?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+        { schema: expenseListResponseSchema },
+      ),
+    getExpense: (id: string, key: string) =>
+      client.request(expense(id, key), { schema: expenseDetailResponseSchema }),
+    getBalances: (id: string) =>
+      client.request(`${group(id)}/balances`, { schema: balancesResponseSchema }),
+    /** The three writes take a key, so the same call can be repeated after a lost answer without doing it twice. */
+    addExpense: (id: string, body: CreateExpenseWire, idempotencyKey: string) =>
+      client.request(`${group(id)}/expenses`, {
+        method: 'POST',
+        body,
+        schema: expenseDtoSchema,
+        idempotencyKey,
+      }),
+    editExpense: (id: string, key: string, body: EditExpenseWire, idempotencyKey: string) =>
+      client.request(expense(id, key), {
+        method: 'PUT',
+        body,
+        schema: expenseDtoSchema,
+        idempotencyKey,
+      }),
+    deleteExpense: (id: string, key: string, baseVersion: number, idempotencyKey: string) =>
+      client.request(`${expense(id, key)}?baseVersion=${baseVersion}`, {
+        method: 'DELETE',
+        schema: expenseDtoSchema,
+        idempotencyKey,
+      }),
   };
 }
 export type Api = ReturnType<typeof createApi>;
