@@ -10,7 +10,7 @@
 
 ## Decision
 Deferred constraint triggers (`AFTER INSERT ... DEFERRABLE INITIALLY DEFERRED`) enforce, at commit: ledger transaction entries sum to zero; headers are never empty; expense payers and splits each sum to the total; a group's balances sum to zero. `BEFORE UPDATE OR DELETE` triggers make ledger, payers and splits append-only; `expenses` allows only a one-time `superseded_by_id` write. Plain `CHECK`s, unique indexes and composite foreign keys cover amounts, uniqueness (including "a transaction is reversed once") and membership. Settlement transitions are guarded by a `BEFORE UPDATE` trigger.
-Verified against PostgreSQL 16 by `apps/api/scripts/invariants.sql` (16 cases). Phase 2 converts this into automated Jest tests.
+Verified against PostgreSQL 16 by `apps/api/scripts/invariants.sql` (16 cases then, 33 since Phase 2, when they became automated Jest tests).
 
 ## Consequences
 - Good: bad money cannot commit even from a buggy code path or an ad hoc SQL session.

@@ -2,7 +2,7 @@
 
 Two stores, one rule: **if data needs a join, a constraint or a transaction it lives in PostgreSQL; if it is an append-only, flexible-shape timeline it lives in MongoDB.** MongoDB is never the source of truth for money. If MongoDB were wiped, every balance and ledger line would still be exactly right; only the feed, comments and audit trail would be lost (the feed is rebuildable from outbox history while it is retained).
 
-Source of truth for the SQL is `apps/api/src/db/postgres/migrations/0000_init.sql`. It was applied to a real PostgreSQL 16 and attacked by `apps/api/scripts/invariants.sql` (16 cases: 14 invalid states rejected, 2 valid states accepted). The Drizzle file `schema.ts` is the typed mirror.
+Source of truth for the SQL are the migrations in `apps/api/src/db/postgres/migrations`. They are applied to a real PostgreSQL 16 and attacked by the 33 cases of `apps/api/scripts/invariants.sql` on every test run. The Drizzle file `schema.ts` is the typed mirror.
 
 Conventions used everywhere:
 
@@ -115,10 +115,10 @@ Purpose: one row per client-visible change, giving mobile a cursor-paged pull fe
 #### `expenses`
 Purpose: immutable expense **revisions**. Edit = new revision row; delete = a `delete` revision (tombstone). The only mutation ever allowed is setting `superseded_by_id` once (trigger-enforced).
 
-- `id` (this revision), `group_id`, `expense_key` (logical expense id, client-generated, shared by all revisions: lets the app create then edit while offline without waiting for server ids), `version` (1, 2, 3...), `supersedes_id`, `superseded_by_id`, `revision_kind` (`create | edit | delete`), `description`, `category`, `currency`, `total_minor`, `split_type`, `expense_date`, `created_by`, `client_op_id` (idempotency/offline op id, for traceability and replay), `group_seq` (sequence value allocated in the same transaction), `created_at`.
-- Constraints: `total_minor > 0 AND <= 10^11`; `UNIQUE(expense_key, version)`; `(version = 1) = (supersedes_id IS NULL)`; `(revision_kind='create') = (version=1)`; `UNIQUE(supersedes_id)` (linear history, no forks); `UNIQUE(group_id, client_op_id) WHERE client_op_id IS NOT NULL`.
-- Indexes: `expenses_history_keyset_idx (group_id, expense_date DESC, id DESC) WHERE superseded_by_id IS NULL AND revision_kind <> 'delete'` serves the keyset-paginated history `WHERE group_id=$1 AND ... AND (expense_date,id) < ($d,$i) ORDER BY expense_date DESC, id DESC LIMIT $n`; the partial predicate keeps old revisions and tombstones out of the index entirely. `UNIQUE(expense_key, version)` serves "all revisions of one expense" and the optimistic `baseVersion` check.
-- Invariants (all DB-enforced): amounts positive and capped; payers sum = total; splits sum = total (deferred triggers); delete revisions carry no payers/splits; no UPDATE of anything except the write-once pointer; no DELETE.
+- `id` (this revision), `group_id`, `expense_key` (logical expense id, client-generated, shared by all revisions: lets the app create then edit while offline without waiting for server ids), `version` (1, 2, 3...), `supersedes_id`, `superseded_by_id`, `revision_kind` (`create | edit | delete`), `description`, `category`, `currency`, `total_minor`, `split_type`, `expense_date`, `created_by`, `client_op_id` (idempotency/offline op id, for traceability and replay), `group_seq` (sequence value allocated in the same transaction), `first_seq` (the `group_seq` of revision 1, copied to every later revision: the stable place in the list, ADR-017), `created_at`.
+- Constraints: `total_minor > 0 AND <= 10^11`; `UNIQUE(expense_key, version)`; `(version = 1) = (supersedes_id IS NULL)`; `(revision_kind='create') = (version=1)`; `UNIQUE(supersedes_id)` (linear history, no forks); `UNIQUE(created_by, client_op_id) WHERE client_op_id IS NOT NULL` (per author, like the idempotency key); `category` 1 to 40 characters; `first_seq = group_seq` exactly for version 1.
+- Indexes: `expenses_history_keyset_idx (group_id, expense_date DESC, first_seq DESC) WHERE superseded_by_id IS NULL AND revision_kind <> 'delete'` serves the keyset-paginated history `WHERE group_id=$1 AND ... AND (expense_date, first_seq) < ($d, $s) ORDER BY expense_date DESC, first_seq DESC LIMIT $n`; the partial predicate keeps old revisions and tombstones out of the index entirely. `UNIQUE(expense_key, version)` serves "all revisions of one expense" and the optimistic `baseVersion` check.
+- Invariants (all DB-enforced): amounts positive and capped; payers sum = total; splits sum = total (deferred triggers); delete revisions carry no payers/splits; a revision continues its predecessor (same group, key and `first_seq`, next version, not after a delete, pointer set); currency is the group's; everybody involved is or was a member; no UPDATE of anything except the write-once pointer; no DELETE.
 
 #### `expense_payers`
 Purpose: who actually paid, per revision (supports multiple payers).
@@ -146,6 +146,7 @@ Purpose: header for one balanced set of ledger entries. Gives reversal links and
 - `id`, `group_id`, `kind` (`expense | expense_reversal | settlement`), `expense_id`, `settlement_id`, `reverses_txn_id`, `group_seq`, `created_at`.
 - Constraints: the references must match `kind` (settlement needs `settlement_id` only; expense needs `expense_id` only; reversal needs `expense_id` and `reverses_txn_id`); `UNIQUE(reverses_txn_id)` (**a transaction can be reversed at most once**); `UNIQUE(expense_id, kind)`; `UNIQUE(settlement_id)`; `UNIQUE(id, group_id)` (target of the composite FK from entries).
 - Append-only trigger; deferred trigger requires at least one entry by commit.
+- Deferred trigger `ledger_transactions_match` (0003): an `expense` transaction equals paid minus owed for every person, and a reversal is the exact opposite of the transaction it reverses. Sums to zero is not enough: swapped signs also sum to zero.
 
 #### `ledger_entries`
 Purpose: the source of truth for who owes what. Append-only signed minor units.
@@ -182,8 +183,9 @@ Purpose: dedupe and audit of provider webhooks.
 #### `idempotency_keys`
 Purpose: durable idempotency for money writes.
 
-- PK `(user_id, key)` (the source of truth; Redis is only a fast path), `request_hash bytea(32)` (sha256 over method + path + canonical body; mismatch with same key = `422`), `method`, `path`, `response_status`, `response_body jsonb` (replayed verbatim), `created_at`, `expires_at`.
-- Inserted in the **same transaction** as the business write, so the key exists if and only if the effect committed. Index `expires_at` serves retention (24 h to 7 d, decided in Phase 5).
+- PK `(user_id, key)` (the source of truth; Redis is only a fast path), `request_hash bytea(32)` (sha256 over method + path + canonical body and query; mismatch with same key = `422`), `method`, `path`, `response_status`, `response_body jsonb` (replayed), `created_at`, `expires_at`.
+- Claimed first and answered last in the **same transaction** as the business write, so the key exists if and only if the effect committed. A deferred trigger refuses to commit a key without an answer (0003).
+- Kept 7 days (ADR-016). Index `expires_at` serves the purge: `npm run idempotency:purge -w apps/api`.
 
 #### `outbox`
 Purpose: transactional outbox (ADR-002). A row is written in the same transaction as the business change.
@@ -214,11 +216,15 @@ Purpose: idempotency record for the notifier. PK `(outbox_id, user_id)`. The con
 | Group balances sum to zero | deferred constraint trigger | case 9 |
 | Only group members appear in ledger/balances/settlements | composite FK to `group_members` | case 10 |
 | Expense revision history is linear and write-once | `UNIQUE(supersedes_id)` + update guard | case 12 |
+| A revision continues its predecessor; pointers lead to the real successor; nothing follows a delete | deferred constraint trigger (0003) | cases 27, 28, 32 |
+| An expense has the currency of its group, and only people who belong or belonged to it | deferred constraint trigger (0003) | cases 29, 30 |
+| The ledger equals paid minus owed, and a reversal is the exact opposite | deferred constraint trigger (0003) | cases 26, 31 |
+| No idempotency key without an answer | deferred constraint trigger (0003) | case 33 |
 | Settlement transitions are legal | `BEFORE UPDATE` trigger | case 13 |
 | One live refresh token per family | partial unique index | case 14 |
 | BIGINT exact beyond 2^53 | `BIGINT` + string/bigint handling | case 15, smoke script |
 
-Deliberately **not** in SQL (application logic, covered by the reconciliation test and property tests): that ledger entries equal "payers credited minus splits debited", that `balances` equals the ledger sum, and the split rounding itself.
+Deliberately **not** in SQL (application logic, covered by the reconciliation test and property tests): that `balances` equals the ledger sum, and the split rounding itself.
 
 Known cost: the zero-sum trigger fires per inserted entry (each firing sums its transaction's few rows), so cost is O(k^2) for k entries per transaction. With k around 3-12 this is negligible; a statement-level transition-table trigger is the optimization if k grows (noted in ADR-006).
 

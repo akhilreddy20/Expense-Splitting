@@ -1,6 +1,6 @@
 # Phase 2 LLD: Expenses, splits, ledger and balances
 
-Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: in progress.** Code blocks are design: signatures, schemas and statements that Gate B must match. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
+Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accepted as recommended. Gate B: backend built, mobile app next.** This document describes the code as built; section 12 lists what changed against the approved design and why. Companion: [`phase-2-hld.md`](phase-2-hld.md). Overall: [`overall-lld.md`](overall-lld.md).
 
 ---
 
@@ -11,7 +11,7 @@ Status: **Gate A approved (`APPROVED: design Phase 2`), decisions D1 to D9 accep
 ```
 packages/shared/src/
   split/engine.ts         allocate(), computeShares(): the split engine
-  split/hash.ts           tieHash(): FNV-1a, 32 bit
+  split/hash.ts           tieHash(): FNV-1a with a finalizer, 32 bit
   split/check.ts          checkExpenseInput(): do payers and split add up
   moneyText.ts            parseMoney(), formatMoney()
   schemas/expenses.ts     request and response schemas, CATEGORIES
@@ -19,7 +19,7 @@ packages/shared/src/
   errors.ts               (edit) seven new codes
 apps/api/src/
   http/middleware/idempotencyKey.ts   reads and validates the header, puts it on the request
-  http/routes/expenses.ts, balances.ts
+  http/routes/expenses.ts             the six new routes, balances included
   services/ExpenseService.ts          create, edit, delete: owns the transaction
   services/ExpenseQueryService.ts     list, detail, balances
   services/expenseMath.ts             pure: effect per person, entries, deltas, change list
@@ -47,21 +47,26 @@ classDiagram
     +balances(groupId)
   }
   class IdempotencyRepository {
-    +claim(tx, k) Claimed or Replay
-    +answer(tx, k, status, body)
+    +claim(tx, userId, ref) answer or null
+    +answer(tx, userId, key, status, body)
   }
   class ExpenseRepository {
+    +writeView(tx, group, user, op)
     +insertRevision(tx, r)
-    +currentRevision(tx, groupId, key)
+    +current(tx, groupId, key)
     +pointToSuccessor(tx, oldId, newId)
+    +page(tx, group, user, after, limit)
+    +history(tx, groupId, key)
   }
   class LedgerRepository {
-    +post(tx, expenseId, entries)
-    +reverse(tx, expenseId)
+    +post(tx, expenseId, entries, seq)
+    +reverse(tx, expenseId, seq)
   }
   class BalanceRepository {
     +apply(tx, groupId, deltas, seq)
     +get(tx, groupId, userId)
+    +anyOpen(tx, groupId)
+    +list(tx, groupId)
   }
   class SplitEngine {
     <<pure, shared>>
@@ -69,8 +74,11 @@ classDiagram
   }
   class expenseMath {
     <<pure>>
-    +effect(payers, shares)
-    +delta(old, next)
+    +toRevisionContent(key, input)
+    +entriesOf(content)
+    +effectOf(content)
+    +delta(before, after)
+    +changedParts(a, b)
   }
   ExpenseService --> IdempotencyRepository
   ExpenseService --> ExpenseRepository
@@ -92,28 +100,31 @@ classDiagram
 // packages/shared/src/split/engine.ts
 export interface Weighted { userId: string; weight: bigint }          // weight >= 1
 export interface Share { userId: string; owedMinor: bigint }
-export function allocate(totalMinor: bigint, people: Weighted[], tieSeed: string): Share[];
-export function computeShares(expenseKey: string, totalMinor: bigint, split: SplitInput): Share[];
+export function allocate(totalMinor: bigint, people: readonly Weighted[], tieSeed: string): Share[];
+export function computeShares(expenseKey: string, totalMinor: bigint, split: Split): Share[];
 
 // packages/shared/src/split/check.ts
 export type AddsUp =
   | { ok: true }
   | { ok: false; part: 'payers' | 'split'; expected: bigint; actual: bigint };
-export function checkExpenseInput(i: ExpenseInput): AddsUp;
+export function checkExpenseInput(input: { totalMinor: bigint; payers: readonly Payer[]; split: Split }): AddsUp;
+export function splitPeople(split: Split): string[];
 
 // packages/shared/src/moneyText.ts
 export function parseMoney(text: string): bigint | null;               // "1,234.5" -> 123450n
 export function formatMoney(minor: bigint, currency: SupportedCurrency, o?: { sign?: boolean }): string;
 
 // services/ExpenseService.ts
-export interface WriteContext { userId: string; idempotencyKey: string; requestHash: Buffer; meta: EventMeta }
-export interface Outcome<T> { status: 200 | 201; body: T; replayed: boolean }
+export interface WriteContext { userId: string; idempotency: IdempotencyRef; meta: EventMeta }   // ref = key, requestHash, method, path
+export interface Outcome { status: number; body: ExpenseWire; replayed: boolean }
 
 // services/expenseMath.ts
 export type Effect = ReadonlyMap<string, bigint>;                      // userId -> paid minus owed
-export function effect(payers: Payer[], shares: Share[]): Effect;
+export function toRevisionContent(expenseKey: string, input: ExpenseContent): RevisionContent;  // input plus calculated shares
+export function entriesOf(c: RevisionContent): LedgerEntry[];
+export function effectOf(c: RevisionContent): Effect;
 export function delta(before: Effect, after: Effect): Effect;          // without zeros
-export function changedParts(a: Revision, b: Revision): ChangedPart[]; // 'amount' | 'payers' | 'split' | ...
+export function changedParts(a: RevisionContent, b: RevisionContent): ChangedPart[]; // empty: nothing to save
 ```
 
 ## 2. Data model: migration `0003_expense_guards.sql`
@@ -130,6 +141,10 @@ ALTER TABLE expenses ADD CONSTRAINT expenses_category_len CHECK (category IS NUL
 DROP INDEX expenses_history_keyset_idx;
 CREATE INDEX expenses_history_keyset_idx ON expenses (group_id, expense_date DESC, first_seq DESC)
   WHERE superseded_by_id IS NULL AND revision_kind <> 'delete';
+
+-- 1b. The operation id is unique per author, like the idempotency key it comes from
+DROP INDEX expenses_client_op_unique;
+CREATE UNIQUE INDEX expenses_client_op_unique ON expenses (created_by, client_op_id) WHERE client_op_id IS NOT NULL;
 
 -- 2. Revision chain (deferred, AFTER INSERT OR UPDATE ON expenses): expenses_chain_consistent()
 --    insert: currency equals the group's; every payer and split person has a group_members row;
@@ -348,7 +363,7 @@ computeShares(expenseKey, total, split):
 
 Integers only (`bigint`), O(n log n). Properties the tests assert for random input: shares add up to the total; every share is within one minor unit of the exact value; the order of the input does not matter; someone whose exact share is a whole number gets exactly that; equal weights differ by at most one unit; same input, same result. `seed` is the `expenseKey`, so the preview and the server agree, and an edit keeps the same person's odd paisa.
 
-`tieHash` is FNV-1a with 32 bits: eight lines without a dependency, identical in Hermes and Node. It is for fairness, not security.
+`tieHash` is 32-bit FNV-1a plus the MurmurHash3 finalizer (see ADR-015 for why): a few lines without a dependency, identical in Hermes and Node. It is for fairness, not security.
 
 ### 6.2 Do the numbers add up
 
@@ -366,7 +381,7 @@ A person who paid and shares gets two entries, as in the worked example in `sche
 
 ### 6.4 Request hash
 
-`sha256(method + "\n" + path + "\n" + canonicalJson(validated body and query))`, with object keys sorted and amounts as strings. Validated, not raw: two bodies that differ only in spacing or key order are the same request.
+`sha256(method + "\n" + path + "\n" + canonicalJson({ body, query }))`, with object keys sorted and amounts as strings. Validated values, not raw ones: two requests that differ only in spacing, key order or the letter case of an id are the same request. The path is rebuilt from the route and its validated ids.
 
 ### 6.5 List cursor
 
@@ -382,29 +397,30 @@ A person who paid and shares gets two entries, as in the worked example in `sche
 
 READ COMMITTED, with the lock order of ADR-005: **B** idempotency key, **C** group row, **E** balances by user id. Members are read without their own locks: every membership writer also takes C.
 
-**Create**
+**Create.** Ten statements between `BEGIN` and `COMMIT`; statements 5 and 6 write to several tables at once to save round trips. The arithmetic is done before `BEGIN`.
 
 | # | Statement | Outcome |
 |---|---|---|
-| 1 | claim key: `INSERT ... ON CONFLICT DO NOTHING RETURNING` | no row: read the stored one; other hash 422, same hash replay |
+| 1 | claim key: `INSERT ... ON CONFLICT DO NOTHING` | no row: read the stored one; other hash 422, same hash replay |
 | 2 | `SELECT last_seq FROM group_sequences ... FOR UPDATE` | group lock |
-| 3 | one query: currency, `archived_at`, and membership of the caller and all participants | caller not active 404; archived 409; participant not active 422 |
+| 3 | one query: currency, archived, everyone who is or was a member, and a revision this author already saved with this operation id | caller not active 404; operation known: answer from it; archived 409; participant not active 422 |
 | 4 | `UPDATE group_sequences ... RETURNING` | sequence `s` |
-| 5 | insert revision 1 with `first_seq = group_seq = s` | unique `(expense_key, version)`: 409 `EXPENSE_EXISTS` |
-| 6, 7 | insert payers; insert splits (one statement each) | |
-| 8, 9 | insert ledger transaction; insert entries | |
-| 10 | upsert balances, values ordered by user id | |
-| 11, 12 | insert `group_changes`; insert `outbox` | |
-| 13 | store the answer on the key | |
+| 5 | insert revision 1 with `first_seq = group_seq = s`, its payers and splits | unique `(expense_key, version)`: 409 `EXPENSE_EXISTS` |
+| 6 | insert ledger transaction and entries | |
+| 7 | upsert balances, values ordered by user id | |
+| 8, 9 | insert `group_changes`; insert `outbox` | |
+| 10 | store the answer on the key | |
 | | `COMMIT` | deferred checks |
 
-**Edit** replaces 3 to 10: read the current revision under the lock; compare `baseVersion`; if nothing changed, answer with the current version without allocating a sequence; compute `delta`; refuse if a departed person has a non-zero delta, or if somebody not active is newly added; insert revision `v + 1`, set the pointer on `v`, post the reversal, post the new transaction, apply `delta`.
+**Edit** adds between 3 and 4: read the current revision under the lock; compare `baseVersion`; if nothing changed, answer with the current version without allocating a sequence; refuse newly added people who are not active; compute `delta`; refuse if a departed person has a non-zero delta. Then insert revision `v + 1`, set the pointer on `v`, post the reversal, post the new transaction, apply `delta`.
 
 **Delete** is an edit to "nothing": a `delete` revision that repeats the description and total, no payers or splits, only the reversal.
 
 **No deadlock:** only one lock is contended inside a group, and it is always taken before the balances. **No lost update:** balances change by `balance + delta` inside SQL, under the group lock. **Leaving against adding:** both take the group lock; whoever comes second sees the result of the first.
 
-The unique index on `(group_id, client_op_id)` is the backstop after a key was purged: `23505` on it is answered like a replay, by building the DTO from the revision that carries this operation id.
+**After the key was purged,** statement 3 still finds the revision that carries this operation id. If it says the same as the request, it is answered like a replay; otherwise `422`. The unique index on `(created_by, client_op_id)` is the last line of defence.
+
+**Archived groups:** the three writes pass the route guard and are refused in statement 3. That way a repeated request, whose expense was saved before the group was archived, still gets its answer.
 
 **Archive** (D6) checks under the group lock that no balance differs from zero.
 
@@ -455,7 +471,7 @@ stateDiagram-v2
 
 ## 9. Error handling and logging
 
-- PostgreSQL errors are mapped by constraint name in the existing error handler: `expenses_key_version_unique` to `EXPENSE_EXISTS`. Any `23514` from the new guards is a bug in our code: `500`, and an `error` log with the constraint and request id, without amounts or descriptions.
+- PostgreSQL errors are mapped by constraint name in the existing error handler: `expenses_key_version_unique` to `EXPENSE_EXISTS`. Any `23514` from the new guards is a bug in our code: `500`, and an `error` log with the message, constraint and request id. Our own checks put sums in their messages (`sum=5`), so numbers after `=` are blanked before logging.
 - Logged at `info` per write: group id, expense key, version, replayed or not, number of participants. Never logged: description, amounts, names.
 
 ## 10. Test plan (design claim to test)
@@ -468,7 +484,7 @@ Pure tests use `fast-check`; API tests use real PostgreSQL and Redis as in Phase
 | 2 | Nobody is off by a full unit | `split › property: each share is within one unit of the exact value` |
 | 3 | Input order does not matter | `split › property: permuting people permutes the result` |
 | 4 | Whole shares stay whole | `split › property: a share without remainder is exact` |
-| 5 | Preview equals server | `split › golden table of 30 cases, run in Jest for API and app` |
+| 5 | Preview equals server | `split › golden table of 18 cases, run by the tests of `packages/shared` and of the app` |
 | 6 | The odd paisa is spread | `split › 3,000 bills: nobody gets more than 40% of the odd units` |
 | 7 | Tiny and huge totals | `split › 1 paisa for 3 people; 10^11 for 100 people` |
 | 8 | Totals are checked | `check › reports the part and the difference` |
@@ -510,7 +526,7 @@ Pure tests use `fast-check`; API tests use real PostgreSQL and Redis as in Phase
 | 44 | History | `GET detail › who changed what, deleted included` |
 | 45 | Balances | `GET balances › sum zero; departed people with zero are left out` |
 | 46 | Archive rule | `archive › GROUP_HAS_BALANCES until settled` |
-| 47 | Existing guards | Phase 1 route-table tests cover the new routes: non-member 404, guard declared, strict bodies |
+| 47 | Existing guards | Phase 1 route-table tests cover the new routes: non-member 404, guard declared, strict bodies; `idempotency › the header is required on every write` |
 | 48 | Model test | `model › 300 random creates, edits, deletes by 5 people: balances equal a simple calculator, ledger equals balances` |
 | 49 | Parallel writes | `concurrency › 200 mixed writes, payers in random order: exact totals, zero 40P01, sequence without gaps` |
 | 50 | Parallel edits | `concurrency › 10 edits of one version: one wins, nine conflicts` |
@@ -531,7 +547,7 @@ Pure tests use `fast-check`; API tests use real PostgreSQL and Redis as in Phase
 | 65 | Unknown error code | `apiClient › unknown code falls back to a text by status` |
 | 66 | Real client, real server | `mobileClient › add, lose the answer, retry, edit, conflict, delete, balances` |
 
-Mutation checks as in Phase 1: remove the group lock, the version check, the hash comparison, the departed-member rule, and flip a sign; each must fail a test. Coverage threshold for `packages/shared/src/split`: 100% of lines and branches.
+Mutation checks as in Phase 1: the code was broken on purpose in 18 ways (group lock, version check, hash comparison, departed-member rule, recheck of the caller, archive recheck, operation id, no-op edit, both signs, DATE parser, archive rule, letter case, `first_seq`, group filter, list order, log blanking, route guard). Every one failed at least one test. Coverage threshold for `packages/shared/src/split`: 100% of lines and branches.
 
 ## 11. Interview narrative (low level)
 
@@ -546,3 +562,19 @@ Mutation checks as in Phase 1: remove the group lock, the version check, the has
 5. *What does the second request see after waiting on the key?* At READ COMMITTED each statement takes a new snapshot, so after the insert reports a conflict, the next select sees the row the first transaction committed. I tested both endings, commit and rollback.
 
 **Bugs this design prevents.** An expense recorded twice after a timeout; totals off by a paisa; debts with the wrong sign; one person always paying the odd paisa; edits overwriting each other; an expense shown twice or on the wrong day; a debt for somebody who already left; a shuffled list; a balance nobody can explain.
+
+## 12. As built: differences from the approved design
+
+| What | Why |
+|---|---|
+| `Uuid` in `packages/shared` converts to lower case | Found while writing the tests: the same person written once in capital letters passed "nobody listed twice", and the database key answered with a `500` |
+| `expenses_client_op_unique` is on `(created_by, client_op_id)` instead of `(group_id, client_op_id)` | Idempotency keys belong to a user. With the old index, two members who use the same key would collide |
+| A known operation id is looked up in statement 3 instead of catching `23505` | A failed statement aborts the whole transaction, and by then the expense key would have failed first |
+| Writes pass the route guard in archived groups; the service refuses them | Otherwise "Try again" after a lost answer says "archived" although the expense was saved |
+| Revision, payers and splits are one statement; ledger header and entries are one | Three round trips less per write, which matters when the database is far away |
+| `balances` lives in `routes/expenses.ts` | One route did not justify a file |
+| Test 66 (real app client against the real server) moves to the mobile pull request | It tests client functions that do not exist yet |
+
+**Known limit.** The history of an expense is returned in full. Somebody would have to edit one expense hundreds of times before that matters; paging it is a later step.
+
+**Measured** (PostgreSQL 16 on the same machine, 4 people per expense): create p95 11 ms, edit p95 17 ms, repeat of a saved request p95 2 ms, list page p95 3 ms, the same on page 1 and deep inside 50,000 expenses. 200 creates sent to one group at once: about 90 per second.

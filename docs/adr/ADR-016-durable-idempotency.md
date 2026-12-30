@@ -17,7 +17,7 @@ A phone that gets no answer must repeat the request, and an expense must still b
 - The three expense writes require `Idempotency-Key`, a UUID created by the app for one exact content.
 - First statement: insert the key. On conflict, read the stored row: other request hash is `422`, same hash returns the stored answer. Last statement: store the answer. A deferred check refuses to commit a key without one.
 - Refusals (4xx) roll back and are not remembered.
-- Keys are kept 7 days and purged by a script. After that, the unique `client_op_id` on the expense still prevents a second copy.
+- Keys are kept 7 days and purged by a script. After that, the expense itself still carries the operation id (unique per author) and prevents a second copy.
 
 Tried in PostgreSQL 16: a second insert waits for the first transaction, then sees its answer if it committed, and proceeds if it rolled back.
 

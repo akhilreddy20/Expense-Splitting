@@ -2,7 +2,7 @@
 
 A Splitwise-style expense-sharing app built as an SDE-2 portfolio project: React Native + TypeScript, Node/Express, **PostgreSQL** (money, ledger, outbox), **MongoDB** (activity feed, comments, audit logs), Redis (rate limits, queues), Razorpay, FCM.
 
-**Status: Phase 1 (auth, groups, members, invites): API and Android app.** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
+**Status: Phase 1 (auth, groups, members, invites) is complete with API and Android app. Phase 2 (expenses, splits, ledger, balances): API done, app next.** The polished README (architecture diagram, outbox diagram, tradeoffs, perf numbers, screenshots) is a Phase 6 deliverable. Until then, read:
 
 | Document                                                   | What it is                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -10,7 +10,7 @@ A Splitwise-style expense-sharing app built as an SDE-2 portfolio project: React
 | [`docs/design/overall-hld.md`](docs/design/overall-hld.md) | system-level HLD: requirements, capacity math, failure matrix, security, scaling, narratives |
 | [`docs/design/overall-lld.md`](docs/design/overall-lld.md) | module map, error model, logging, migrations, testing strategy, catalogs                     |
 | [`docs/schema.md`](docs/schema.md)                         | every table, column, index, invariant; MongoDB collections and TTL                           |
-| [`docs/adr/`](docs/adr/README.md)                          | ten decision records                                                                         |
+| [`docs/adr/`](docs/adr/README.md)                          | the decision records                                                                         |
 | [`docs/api-surface.md`](docs/api-surface.md)               | every endpoint, auth, idempotency, rate tier, stores touched                                 |
 
 ## Run locally (Windows PowerShell + Docker Desktop)
@@ -62,14 +62,16 @@ Optional: attack the database invariants yourself (expects a freshly migrated, E
 Get-Content apps/api/scripts/invariants.sql | docker compose exec -T postgres psql -U splitledger -d splitledger
 ```
 
-Each `CASE` line states whether it should succeed or error.
+Each `CASE` line states whether it should succeed or error. `npm test` runs the same file and also checks that each case fails for the right reason.
+
+Housekeeping, safe at any time (schedule daily): `npm run tokens:purge -w apps/api` and `npm run idempotency:purge -w apps/api`.
 
 ## Repo layout
 
 ```
 apps/api/          Express API, workers, db/postgres, db/mongo, scripts
 apps/mobile/       React Native app, installs on its own: see apps/mobile/README.md
-packages/shared/   Zod schemas, types, money utils, (later) split + simplify pure functions
+packages/shared/   Zod schemas, types, money and split engine (pure functions), (later) debt simplification
 docs/              architecture, design (HLD/LLD per phase), schema, ADRs, perf, metrics
 ```
 
